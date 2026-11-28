@@ -17,6 +17,8 @@ jobs:
       prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24.x'
@@ -40,6 +42,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24.x'
@@ -76,7 +80,8 @@ jobs:
             if arch -x86_64 /usr/bin/true 2>/dev/null; then
               node helper/build/smoke.mjs "$exe" --runner arch -x86_64
             else
-              echo "::warning::Rosetta not available; macos-x64 was built but not smoke-run"
+              echo "::error::Rosetta is required to smoke-test macos-x64"
+              exit 1
             fi
           else
             node helper/build/smoke.mjs "$exe"
@@ -97,9 +102,21 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Checksums
+      - name: Archive and checksums
         working-directory: dist
-        run: sha256sum captains-helper-* > SHA256SUMS && cat SHA256SUMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in captains-helper-windows-x64.exe captains-helper-macos-arm64 captains-helper-macos-x64 captains-helper-linux-x64; do
+            test -f "$f" || { echo "::error::missing $f"; exit 1; }
+          done
+          chmod +x captains-helper-macos-arm64 captains-helper-macos-x64 captains-helper-linux-x64
+          zip -X -j captains-helper-macos-arm64.zip captains-helper-macos-arm64
+          zip -X -j captains-helper-macos-x64.zip captains-helper-macos-x64
+          tar -czf captains-helper-linux-x64.tar.gz captains-helper-linux-x64
+          rm captains-helper-macos-arm64 captains-helper-macos-x64 captains-helper-linux-x64
+          sha256sum captains-helper-* > SHA256SUMS
+          cat SHA256SUMS
       - name: Draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -112,8 +129,8 @@ jobs:
           Download the file for your system and run it; the setup page opens at http://127.0.0.1:8765.
 
           - Windows: SmartScreen may say the publisher is unknown. Choose More info, then Run anyway.
-          - macOS: the file is not notarized. Right-click it and choose Open, or use System Settings, Privacy & Security, Open Anyway.
-          - Linux: built and started in CI, but untested with Dota.
+          - macOS: Unzip it, then open the file. macOS blocks it the first time because it is not notarized: go to System Settings → Privacy & Security and choose Open Anyway.
+          - Linux: Extract it (tar -xzf captains-helper-linux-x64.tar.gz) and run ./captains-helper-linux-x64. Built and started in CI, but untested with Dota.
 
           Check a download against SHA256SUMS.
           EOF
