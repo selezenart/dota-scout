@@ -22,7 +22,7 @@ import {createSignIn, readBotAccount, saveBotLogin} from './sign-in.mjs';
 import {createBotController} from './bot-controller.mjs';
 import {createSetupApi} from './setup-api.mjs';
 import {autostartState, protectedFolder, setAutostart} from './autostart.mjs';
-import {PAGE_CSP, fallbackPage, loadSetupAssets, pageWithToken} from './setup-assets.mjs';
+import {PAGE_CSP, fallbackPage, loadSeaSetupAssets, loadSetupAssets, pageWithToken} from './setup-assets.mjs';
 import {installKind, openBrowser, parseCommand, stopRunning, uninstall, writeSetupToken} from './cli.mjs';
 
 const HOST = '127.0.0.1';
@@ -315,7 +315,9 @@ export async function main() {
     }
     setTimeout(() => process.exit(), 300);
   });
-  const setupPage = await loadSetupAssets(process.env.HELPER_SETUP_PAGE_DIR || join(helperDir, 'setup-page', 'dist'));
+  const setupPage = sea
+    ? loadSeaSetupAssets((await import('node:sea')).getAsset)
+    : await loadSetupAssets(process.env.HELPER_SETUP_PAGE_DIR || join(helperDir, 'setup-page', 'dist'));
   server.listen(port, HOST, async () => {
     // Only now that this helper owns the port: write the page token and let the bot sign in.
     const setupToken = await writeSetupToken(dir).catch(() => {
@@ -357,7 +359,7 @@ export async function main() {
     lastLogInfo = await consoleLogInfo();
     const url = `http://${HOST}:${port}/`;
     console.log(`Captain's Draft Board helper ${VERSION} running at ${url}`);
-    if (!setupPage) log('Setup page not built; serving a short help page. Run npm run build:helper-page in the repository.');
+    if (!setupPage) log(sea ? 'The setup page inside this helper could not be read; serving a short help page.' : 'Setup page not built; serving a short help page. Run npm run build:helper-page in the repository.');
     console.log(lastLogInfo.found ? 'Dota console log found.' : 'Dota console log not found yet. Add -condebug to the Dota 2 launch options, or set DOTA_CONSOLE_LOG.');
     const botState = controller.status().state;
     if (botState === 'not-set-up') console.log(`Bot not set up yet. Open ${url} to sign it in.`);
