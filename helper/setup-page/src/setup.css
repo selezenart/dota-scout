@@ -1,0 +1,16 @@
+/* Layout for the helper setup page; colours and type come from web/styles.css. */
+.helper-setup { max-width: 42rem; margin: 2rem auto; padding: 0 1rem; display: grid; gap: 1rem; }
+.helper-setup-header { display: flex; align-items: center; gap: 0.75rem; }
+.helper-setup-header .compass { width: 2rem; height: 2rem; color: var(--accent); }
+.helper-setup-header h1 { margin: 0; }
+.helper-setup .panel { padding: 16px 20px; display: grid; gap: 12px; }
+.helper-setup .panel h2 { margin: 0; font-size: 1.125rem; }
+.helper-checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.helper-check { display: grid; grid-template-columns: 1rem 1fr; gap: 0.5rem; align-items: start; }
+.helper-check small { display: block; color: var(--muted); }
+.helper-dot { width: 0.6rem; height: 0.6rem; margin-top: 0.45rem; border-radius: 50%; background: var(--muted); }
+.helper-check[data-tone="ok"] .helper-dot { background: var(--ally); }
+.helper-check[data-tone="warn"] .helper-dot { background: var(--both); }
+.helper-check[data-tone="bad"] .helper-dot { background: var(--enemy); }
+.helper-toggle { display: flex; align-items: center; gap: 0.5rem; }
+.helper-bot-actions { flex-wrap: wrap; }

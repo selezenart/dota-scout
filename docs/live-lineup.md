@@ -40,7 +40,9 @@ npm ci --ignore-scripts
 
 ### 3. Sign in the bot account
 
-In the same terminal:
+Start the helper (`npm start` in the `helper` folder) and open <http://127.0.0.1:8765>. Enter the **bot** account's name and password, then the Steam Guard code from that account's email or Steam app, or approve the sign-in in the Steam app. If the page only shows a short help text, run `npm ci` and then `npm run build:helper-page` once in the repository folder, then restart the helper.
+
+To do it in the terminal instead, run this in the same terminal:
 
 ```
 npm run bot-login
@@ -50,7 +52,7 @@ Type the **bot** account's name, then its password (nothing appears while you ty
 
 ### 4. Optional: start the helper automatically
 
-So you never open a terminal again, run this once in the `helper` folder:
+So you never open a terminal again, turn on "Start the helper when I log in" on the setup page, or run this once in the `helper` folder:
 
 ```
 npm run autostart-on
@@ -106,7 +108,7 @@ Check again at <http://127.0.0.1:8765>: the page should no longer load.
 | Board keeps waiting during picks | Check Dota has `-condebug` in its launch options and was restarted. The helper only sees matches you join after Dota started with it. |
 | Board: "Waiting for the drafter seat before importing the lineup." | Take the drafter seat on the board. |
 | Board: "Live lineup differs from the assigned players" | The draft already has other players. Open a new draft and detect again. |
-| Helper: `Bot sign-in failed (…)` | Run `npm run bot-login` again in the `helper` folder, then restart the helper. |
+| Helper: `Bot sign-in failed (…)` | Open <http://127.0.0.1:8765> and sign the bot in again (or run `npm run bot-login` in the `helper` folder). |
 | Helper: `Bot not set up yet` | The bot is not signed in. Do setup step 3. |
 | Helper: `A helper is already running at http://127.0.0.1:8765` | Another helper is already running (a window, or autostart in the background). Use that one or close the window. |
 | Autostart: nothing happens | Run `npm run autostart-status` and read the log file above. On macOS, if the log shows "Operation not permitted", allow Node in System Settings → Privacy & Security → Files and Folders, or keep the repository outside Documents/Desktop/Downloads. |
