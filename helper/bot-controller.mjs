@@ -30,15 +30,21 @@ export function createBotController({
 
   async function begin() {
     abortCheck();
+    const mine = gen; // a signOut() during the reads below bumps gen and cancels this start
     watch?.stop();
     watch = null;
-    token = String((await readToken().catch(() => '')) ?? '').trim();
+    const read = String((await readToken().catch(() => '')) ?? '').trim();
+    if (mine !== gen) return;
+    token = read;
     state = 'not-set-up'; reason = null;
     if (!token) return;
     onSecret(token);
     try {
-      SteamUser = await loadSteamUser();
+      const loaded = await loadSteamUser();
+      if (mine !== gen) return;
+      SteamUser = loaded;
     } catch {
+      if (mine !== gen) return;
       state = 'missing-dependency';
       return;
     }

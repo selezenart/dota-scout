@@ -37,6 +37,19 @@ test('controller (review focus 3): no, empty or garbage token means not set up',
   assert.deepEqual(c.status(), {state: 'waiting-for-dota', reason: null, tokenExpiresAt: null});
 });
 
+test('controller: signing out while a token is still being read does not bring it back', async () => {
+  let release;
+  const pending = new Promise(r => { release = r; });
+  const {c, started} = controller({readToken: () => pending, dota: true});
+  const using = c.useToken('fresh');
+  await c.signOut();
+  release(jwt({exp: 1800000000}));
+  await using;
+  assert.equal(c.status().state, 'not-set-up');
+  await c.check();
+  assert.equal(started.length, 0);
+});
+
 test('controller: a missing steam-user is reported', async () => {
   const {c} = controller({loadSteamUser: async () => { throw new Error('no module'); }});
   await c.init();

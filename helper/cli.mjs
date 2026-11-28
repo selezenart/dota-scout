@@ -4,6 +4,7 @@ import {randomBytes} from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {chmod, readFile, rm, unlink as removeFile, writeFile} from 'node:fs/promises';
 import http from 'node:http';
+import {unsafeForWindows} from './autostart.mjs';
 import {dataFile} from './paths.mjs';
 
 export function parseCommand(argv) {
@@ -60,10 +61,14 @@ export async function uninstall({dir, port, sea, execPath, platform = process.pl
   lines.push((await setAutostart(false)).message);
   for (const name of ['token', 'account', 'setupToken']) await rm(dataFile(dir, name), {force: true});
   lines.push('Removed the bot sign-in from this computer.');
+  lines.push(`steam-key.txt (if any) and helper.log are still in ${dir}; delete that folder to remove everything.`);
   if (sea && stillRunning) {
     lines.push('The helper is still running, so its program was not removed. Close it, then run --uninstall again.');
   } else if (sea) {
-    if (platform === 'win32') {
+    if (platform === 'win32' && unsafeForWindows(execPath)) {
+      // cmd would expand %VAR% in the path and could delete something else.
+      lines.push(`Delete ${execPath} yourself.`);
+    } else if (platform === 'win32') {
       // A running .exe cannot delete itself; a hidden cmd removes it once this process has exited.
       detach('cmd.exe', ['/d', '/c', `ping -n 3 127.0.0.1 >nul & del /f /q "${execPath}"`]);
       lines.push('Removed the helper program.');
