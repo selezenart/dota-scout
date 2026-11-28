@@ -8,7 +8,7 @@ Live site: <https://captains-board.vercel.app>
 
 1. **Sign in.** Use *Continue with Steam*, *Continue with Google* or an email and password. Each method creates its own account, so sign in the same way every time. No account? *Practice locally* runs everything on this device.
 2. **Set up your profile.** Enter a display name and, optionally, your Dotabuff/OpenDota player link, SteamID64 or Dota account ID. *Import public stats* suggests signature heroes from your last 180 days of public matches. Pick your roles and today's heroes, then *Save profile*. Steam accounts fill in the account ID automatically.
-3. **Create or join a team.** From your player home choose *Create or join a team*. The owner copies the *Team invite link* (it expires) and sends it privately. Teammates open it, sign in and accept. Owners can remove members or delete the team; members can leave.
+3. **Create or join a team.** From your player home choose *Create or join a team*. The owner copies the *Team invite link* (it expires) and sends it privately. Teammates open it, sign in and accept. Owners can remove members or delete the team; members can leave. Each team keeps its own drafts, enemy scouting and Battle Cup bookings, visible only to its members, so a friend outside your team can create a team of their own. Players without a team book on one shared open Battle Cup board.
 4. **Draft.** *Open draft board*. One player takes the drafter seat and makes the bans and picks; everyone else follows live. Click a hero or a recommendation, then confirm *Ban* or *Pick*. Enemy actions are entered by hand. Keyboard: type to search, Enter stages the first hero, Escape clears, Ctrl+Z undoes. The owner can release or reclaim the seat.
 5. **Scout the enemy.** Use *Add enemy* with an account ID or player link, or let the [local helper](#live-lineup-during-picks) import both teams once picks start.
 6. **Battle Cup.** *Battle Cup* in the top bar (or `?cup`) books one of five main spots or the replacement for the next Saturday 20:00 Kyiv.
@@ -33,6 +33,8 @@ Check whether the helper is running, start or stop it: [docs/live-lineup.md](doc
 Technical reference: [helper/README.md](helper/README.md)
 
 ## Development
+
+This section is for running the code yourself. Players don't need any of it: open the [live site](https://captains-board.vercel.app), sign in and create or join a team.
 
 Requires Node.js 22+ (the helper alone needs 20+).
 
