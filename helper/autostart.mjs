@@ -135,6 +135,8 @@ async function withDefaults(deps = {}) {
     hasToken: deps.hasToken ?? (() => exists(dataFile(dir, 'token'))),
     hasSteamUser: deps.hasSteamUser ?? (() => exists(join(helperDir, 'node_modules', 'steam-user'))),
     startNow: deps.startNow ?? true,
+    // Inside the launchd job itself (the setup page runs in the helper): never boot the job out from under it.
+    inLaunchdJob: deps.inLaunchdJob ?? (deps.env ?? process.env).HELPER_AUTOSTART === '1',
   };
 }
 
@@ -147,8 +149,11 @@ export async function setAutostart(on, deps) {
   const d = await withDefaults(deps);
   const where = autostartPaths(d);
   if (!on) {
-    if (d.platform === 'darwin') await d.run('launchctl', ['bootout', `gui/${process.getuid()}/${LABEL}`]);
     await rm(where.entry, {force: true});
+    if (d.platform === 'darwin') {
+      if (d.inLaunchdJob) return {ok: true, message: 'The helper no longer starts at login. The running helper stops at your next log-out.'};
+      await d.run('launchctl', ['bootout', `gui/${process.getuid()}/${LABEL}`]);
+    }
     return {ok: true, message: d.platform === 'win32'
       ? 'The helper no longer starts at login. A helper that is already running stops at your next sign-out.'
       : 'The helper no longer starts at login.'};
@@ -169,11 +174,14 @@ export async function setAutostart(on, deps) {
   if (d.platform === 'darwin') {
     const folder = protectedFolder(target.workDir, d.home);
     await writeFile(where.entry, launchAgentPlist({...target, logPath: where.log, env}), {mode: 0o600});
-    const domain = `gui/${process.getuid()}`;
-    await d.run('launchctl', ['bootout', `${domain}/${LABEL}`]);
-    // With RunAtLoad this also starts a copy; if a helper already owns the port, that copy exits quietly.
-    const loaded = await d.run('launchctl', ['bootstrap', domain, where.entry]);
-    if (!loaded.ok) return {ok: false, message: `macOS did not accept the autostart entry: ${loaded.stderr.trim() || 'launchctl failed'}`};
+    // Inside the launchd job the job is already loaded; bootout would stop this very process.
+    if (!d.inLaunchdJob) {
+      const domain = `gui/${process.getuid()}`;
+      await d.run('launchctl', ['bootout', `${domain}/${LABEL}`]);
+      // With RunAtLoad this also starts a copy; if a helper already owns the port, that copy exits quietly.
+      const loaded = await d.run('launchctl', ['bootstrap', domain, where.entry]);
+      if (!loaded.ok) return {ok: false, message: `macOS did not accept the autostart entry: ${loaded.stderr.trim() || 'launchctl failed'}`};
+    }
     return {ok: true, message: folder
       ? `The helper now starts when you log in. It is inside ${folder}, which macOS may block for background programs; move it to ~/.captains-helper if it does not start.`
       : 'The helper now starts when you log in.'};

@@ -63,3 +63,52 @@ test('autostart: needs a signed-in bot; a repo run also needs steam-user', async
   assert.deepEqual(await setAutostart(true, {...base, sea: false, hasToken: async () => true, hasSteamUser: async () => false}),
     {ok: false, message: 'Install the helper dependency first: npm ci --ignore-scripts in the helper folder.'});
 });
+
+const mac = {skip: process.platform === 'win32'};
+async function macDeps(inLaunchdJob, extra = {}) {
+  const home = await mkdtemp(join(tmpdir(), 'helper-mac-'));
+  const dir = join(home, 'data');
+  await mkdir(dir);
+  const calls = [];
+  const entry = join(home, 'Library', 'LaunchAgents', 'com.captainsdraft.helper.plist');
+  const deps = {platform: 'darwin', env: {}, home, dir, sea: true, execPath: join(home, '.captains-helper', 'captains-helper'), helperDir: '/x', inLaunchdJob,
+    run: async (cmd, args) => { calls.push({cmd, args, entryExists: await readFile(entry).then(() => true, () => false)}); return {ok: true, stdout: '', stderr: ''}; },
+    hasToken: async () => true, hasSteamUser: async () => true, ...extra};
+  return {deps, calls, entry};
+}
+
+test('autostart macOS: turning off from inside the launchd job removes the entry and does not boot itself out', mac, async () => {
+  const {deps, calls, entry} = await macDeps(true);
+  await setAutostart(true, deps);
+  calls.length = 0;
+  const off = await setAutostart(false, deps);
+  assert.equal(off.ok, true);
+  assert.match(off.message, /next log-out/);
+  assert.equal((await autostartState(deps)).on, false);
+  assert.equal(await readFile(entry).then(() => true, () => false), false);
+  assert.deepEqual(calls, []);
+});
+
+test('autostart macOS: turning off from the command line removes the entry before bootout', mac, async () => {
+  const {deps, calls} = await macDeps(false);
+  await setAutostart(true, deps);
+  calls.length = 0;
+  assert.equal((await setAutostart(false, deps)).ok, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].args[0], 'bootout');
+  assert.equal(calls[0].entryExists, false);
+});
+
+test('autostart macOS: turning on from inside the launchd job writes the entry and runs no launchctl', mac, async () => {
+  const {deps, calls, entry} = await macDeps(true);
+  const on = await setAutostart(true, deps);
+  assert.equal(on.ok, true);
+  assert.match(await readFile(entry, 'utf8'), /com\.captainsdraft\.helper/);
+  assert.deepEqual(calls, []);
+});
+
+test('autostart macOS: turning on from the command line boots out, then bootstraps', mac, async () => {
+  const {deps, calls} = await macDeps(false);
+  assert.equal((await setAutostart(true, deps)).ok, true);
+  assert.deepEqual(calls.map(c => c.args[0]), ['bootout', 'bootstrap']);
+});
