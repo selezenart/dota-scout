@@ -19,10 +19,11 @@ export async function saveToken(file, token) {
   await chmod(file, 0o600);
 }
 
-export function startBot({SteamUser, refreshToken, tokenFile, log, onToken = () => {}}) {
+export function startBot({SteamUser, refreshToken, tokenFile, log, onToken = () => {}, onStatus = () => {}}) {
   const user = new SteamUser({dataDirectory: null, autoRelogin: true});
   let ready = false;
   let helloTimer = null;
+  let blocked = false;
   const lobbies = createLobbyLookup({
     send: payload => user.sendToGC(DOTA_APP_ID, MSG.FIND_SOURCETV_GAMES, {}, payload),
     isReady: () => ready,
@@ -43,6 +44,7 @@ export function startBot({SteamUser, refreshToken, tokenFile, log, onToken = () 
   };
 
   user.on('loggedOn', () => {
+    onStatus('connecting');
     log('Bot account signed in. Connecting to the Dota game coordinator…');
     user.requestFreeLicense([DOTA_APP_ID], () => {
       user.gamesPlayed([DOTA_APP_ID]);
@@ -55,6 +57,7 @@ export function startBot({SteamUser, refreshToken, tokenFile, log, onToken = () 
     if (msgType === MSG.CLIENT_WELCOME && !ready) {
       ready = true;
       clearInterval(helloTimer);
+      if (!blocked) onStatus('ready');
       log('Connected to the Dota game coordinator. The lineup appears when picks start.');
     }
     if (msgType === MSG.FIND_SOURCETV_GAMES_RESPONSE) lobbies.handleResponse(payload);
@@ -62,13 +65,20 @@ export function startBot({SteamUser, refreshToken, tokenFile, log, onToken = () 
     // this session while Steam stayed connected, so start over.
     if (msgType === MSG.CLIENT_CONNECTION_STATUS && ready && connectionLost(payload)) {
       disconnect();
+      onStatus('reconnecting');
       log('The Dota game coordinator dropped the bot; reconnecting…');
       greet();
     }
   });
 
-  user.on('playingState', blocked => {
-    if (blocked) log('The bot account is playing on another device; the game coordinator lookup is paused.');
+  user.on('playingState', isBlocked => {
+    blocked = isBlocked;
+    if (isBlocked) {
+      onStatus('playing-elsewhere');
+      log('The bot account is playing on another device; the game coordinator lookup is paused.');
+    } else {
+      onStatus(ready ? 'ready' : 'connecting');
+    }
   });
 
   user.on('refreshToken', token => {
@@ -78,15 +88,18 @@ export function startBot({SteamUser, refreshToken, tokenFile, log, onToken = () 
 
   user.on('disconnected', () => {
     disconnect();
+    onStatus('reconnecting');
     log('Bot account disconnected from Steam; reconnecting…');
   });
 
   user.on('error', error => {
     disconnect();
     const reason = SteamUser.EResult?.[error?.eresult] || 'unknown error';
-    log(`Bot sign-in failed (${reason}). Run "npm run bot-login" in the helper folder, then restart the helper.`);
+    onStatus('rejected', reason);
+    log(`Bot sign-in failed (${reason}). Open http://127.0.0.1:8765 and sign the bot in again.`);
   });
 
+  onStatus('signing-in');
   user.logOn({refreshToken});
 
   return {
