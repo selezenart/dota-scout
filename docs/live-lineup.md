@@ -46,7 +46,7 @@ In the same terminal:
 npm run bot-login
 ```
 
-Type the **bot** account's name, then its password (nothing appears while you type), then the Steam Guard code from that account's email or Steam app. When you see `Bot signed in. Saved its sign-in token…` you are done. The password is not stored; only a sign-in token is kept in `helper/bot-login-token.txt`. Do not share that file.
+Type the **bot** account's name, then its password (nothing appears while you type), then the Steam Guard code from that account's email or Steam app. When you see `Bot signed in. Saved its sign-in token in …` you are done. The password is not stored; only a sign-in token is kept in `bot-login-token.txt` in the helper's data folder (Windows `%APPDATA%\CaptainsHelper`, macOS `~/Library/Application Support/CaptainsHelper`). Do not share that file.
 
 ### 4. Optional: start the helper automatically
 
@@ -56,10 +56,7 @@ So you never open a terminal again, run this once in the `helper` folder:
 npm run autostart-on
 ```
 
-The helper then starts in the background whenever you log in to your computer (no window). It signs the bot in only while Dota is running and signs it out about two minutes after you close Dota. Its messages go to a log file:
-
-- **macOS:** `~/Library/Logs/CaptainsDraftHelper.log`
-- **Windows:** `%LOCALAPPDATA%\CaptainsDraftHelper\helper.log`
+The helper then starts in the background whenever you log in to your computer (no window). It signs the bot in only while Dota is running and signs it out about two minutes after you close Dota. Its messages go to `helper.log` in the helper's data folder (the same folder as the token, see step 3).
 
 `npm run autostart-status` shows whether it is on; `npm run autostart-off` turns it off. After moving the repository folder or updating Node.js, run `npm run autostart-on` again.
 
@@ -110,7 +107,7 @@ Check again at <http://127.0.0.1:8765>: the page should no longer load.
 | Board: "Waiting for the drafter seat before importing the lineup." | Take the drafter seat on the board. |
 | Board: "Live lineup differs from the assigned players" | The draft already has other players. Open a new draft and detect again. |
 | Helper: `Bot sign-in failed (…)` | Run `npm run bot-login` again in the `helper` folder, then restart the helper. |
-| Helper: `Nothing to read the lineup with` | The bot is not set up. Do setup steps 2 and 3. |
+| Helper: `Bot not set up yet` | The bot is not signed in. Do setup step 3. |
 | Helper: `Port 8765 is already in use` | Another helper is already running (a window, or autostart in the background). Use that one or close the window. |
 | Autostart: nothing happens | Run `npm run autostart-status` and read the log file above. On macOS, if the log shows "Operation not permitted", allow Node in System Settings → Privacy & Security → Files and Folders, or keep the repository outside Documents/Desktop/Downloads. |
 | Helper: `Dota console log not found` | Add `-condebug` (step 1). If Dota is installed in an unusual place, set `DOTA_CONSOLE_LOG` to the full path of `console.log` (see [helper/README.md](../helper/README.md)). |
@@ -118,7 +115,7 @@ Check again at <http://127.0.0.1:8765>: the page should no longer load.
 
 ## Turning it off for good
 
-1. Run `npm run autostart-off` in the `helper` folder (if you turned autostart on), then delete `helper/bot-login-token.txt`.
+1. Run `npm run autostart-off` in the `helper` folder (if you turned autostart on), then delete `bot-login-token.txt` in the helper's data folder.
 2. On the bot account, in the Steam app: Steam Guard → **Deauthorize all other devices** (or change the bot's password). This cancels the saved token everywhere.
 3. Remove `-condebug` from Dota's launch options if you like.
 
