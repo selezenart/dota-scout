@@ -6,3 +6,4 @@ dist/
 *credentials*
 *token*
 .vercel
+helper/build/out/

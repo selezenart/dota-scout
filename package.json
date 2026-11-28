@@ -14,7 +14,9 @@
     "@supabase/supabase-js": "^2.80.0"
   },
   "devDependencies": {
-    "vite": "^6.4.1",
-    "jsdom": "^26.1.0"
+    "esbuild": "0.25.12",
+    "jsdom": "^26.1.0",
+    "postject": "1.0.0-alpha.6",
+    "vite": "^6.4.1"
   }
 }
