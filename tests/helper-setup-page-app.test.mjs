@@ -86,3 +86,41 @@ test('app: an unreachable helper is reported and polling continues', async () =>
   assert.equal(doc.getElementById('setup-message').textContent, 'Cannot reach the helper. Is it still running?');
   assert.equal(timers.timers.length, 1);
 });
+
+test('app: a display error is reported, polling carries on and the next tick renders', async () => {
+  const doc = await page();
+  const timers = fakeTimers();
+  let nowCalls = 0;
+  const now = () => { if (nowCalls++ === 0) throw new Error('render boom'); return Date.now(); };
+  const app = startSetupPage(doc, {state: async () => STATE, post: async () => ({})}, {...timers, now});
+  await tick();
+  assert.equal(doc.getElementById('setup-message').textContent, 'Something went wrong showing the status. It will retry.');
+  assert.equal(timers.timers.length, 1);
+  await app.refresh();
+  timers.timers.shift()();
+  await tick();
+  assert.equal(doc.getElementById('setup-message').textContent, '');
+  assert.match(doc.getElementById('checklist').textContent, /Not set up/);
+});
+
+test('app: an action finishing during a poll gets one more state request after it', async () => {
+  const doc = await page();
+  const timers = fakeTimers();
+  let calls = 0, release;
+  const api = {
+    state: () => { calls++; return calls === 2 ? new Promise(r => { release = r; }) : Promise.resolve(STATE); },
+    post: async () => ({signIn: {step: 'signing-in'}}),
+  };
+  startSetupPage(doc, api, timers);
+  await tick();
+  timers.timers.shift()();
+  assert.equal(calls, 2);
+  doc.querySelector('#sign-in input[autocomplete="username"]').value = 'my_bot';
+  doc.querySelector('#sign-in input[type="password"]').value = 'pw';
+  doc.querySelector('#sign-in form').dispatchEvent(new doc.defaultView.Event('submit', {cancelable: true}));
+  await tick(); await tick();
+  assert.equal(calls, 2);
+  release(STATE);
+  await tick(); await tick();
+  assert.equal(calls, 3);
+});

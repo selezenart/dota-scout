@@ -10,7 +10,11 @@ export function startSetupPage(doc, api, {intervalMs = 5000, now = Date.now, set
   const message = $('setup-message');
   let inFlight = null, timer = null, stopped = false;
 
-  const act = (name, body) => api.post(name, body).finally(() => { void refresh(); });
+  let again = false;
+  const act = (name, body) => api.post(name, body).finally(() => {
+    if (inFlight) again = true; // a poll that started before this action finished may be stale
+    else void refresh();
+  });
   const signIn = createSignInPanel(doc, {
     start: body => act('sign-in', body).then(r => r?.signIn),
     submitCode: code => act('guard-code', {code}).then(r => r?.signIn),
@@ -30,15 +34,18 @@ export function startSetupPage(doc, api, {intervalMs = 5000, now = Date.now, set
   function refresh() {
     if (inFlight) return inFlight;
     if (timer) { clearTimer(timer); timer = null; }
-    inFlight = api.state().then(state => {
-      message.textContent = '';
-      renderChecklist($('checklist'), state, now());
-      const botState = state?.bot?.state;
-      signIn.update(state?.signIn, botState);
-      botActions.update(state?.bot);
-      autostart.update(state?.autostart, botState);
-      schedule();
-    }, error => {
+    inFlight = load().finally(() => {
+      inFlight = null;
+      if (again && !stopped) { again = false; void refresh(); }
+    });
+    return inFlight;
+  }
+
+  async function load() {
+    let state;
+    try {
+      state = await api.state();
+    } catch (error) {
       if (error?.status === 403) {
         message.textContent = 'The helper restarted. Reload this page.';
         stopped = true;
@@ -46,8 +53,19 @@ export function startSetupPage(doc, api, {intervalMs = 5000, now = Date.now, set
       }
       message.textContent = 'Cannot reach the helper. Is it still running?';
       schedule();
-    }).finally(() => { inFlight = null; });
-    return inFlight;
+      return;
+    }
+    try {
+      message.textContent = '';
+      renderChecklist($('checklist'), state, now());
+      const botState = state?.bot?.state;
+      signIn.update(state?.signIn, botState);
+      botActions.update(state?.bot);
+      autostart.update(state?.autostart, botState);
+    } catch {
+      message.textContent = 'Something went wrong showing the status. It will retry.';
+    }
+    schedule();
   }
 
   void refresh();
