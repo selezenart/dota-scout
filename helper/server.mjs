@@ -23,7 +23,7 @@ const STATUS_PAGE = `<!doctype html><meta charset="utf-8"><title>Captain's Draft
 <p>Keep the helper window open while you play. On the board, choose Setup → Enemy scouting → Detect live lineup.</p>
 <p><a href="/live-roster">Current live roster status</a></p></body>`;
 
-export function createHelperServer({readConsoleLog, getLocalAccountId, fetchRealtimeStats = null, lookupLobby = null, allowedOrigins = DEFAULT_ALLOWED_ORIGINS, port, log = () => {}}) {
+export function createHelperServer({readConsoleLog, getLocalAccountId, fetchRealtimeStats = null, lookupLobby = null, allowedOrigins = DEFAULT_ALLOWED_ORIGINS, port, log = () => {}, setupApi = null, publicStatus = null, onBoardRequest = () => {}, page = STATUS_PAGE}) {
   async function liveRoster() {
     const text = await readConsoleLog();
     if (text == null) return {status: 'waiting', message: 'Dota console log not found. Add -condebug to the Dota 2 launch options and restart Dota.'};
@@ -62,21 +62,26 @@ export function createHelperServer({readConsoleLog, getLocalAccountId, fetchReal
 
   async function handle(request, send) {
     if (!isLocalHost(request.headers.host, port || server.address()?.port)) return send(421, {'Content-Type': 'text/plain'}, 'Unknown host');
-    const cors = corsHeaders(request.headers.origin, allowedOrigins);
-    if (!cors) return send(403, {'Content-Type': 'text/plain'}, 'Origin not allowed');
     if (!URL.canParse(request.url, 'http://localhost')) return send(400, {'Content-Type': 'text/plain'}, 'Bad request');
     const path = new URL(request.url, 'http://localhost').pathname;
+    // The setup page's own actions are checked in setup-api.mjs and never get CORS headers.
+    if (path.startsWith('/setup/')) return setupApi ? setupApi.handle(request, send) : send(404, {'Content-Type': 'text/plain'}, 'Not found');
+    const cors = corsHeaders(request.headers.origin, allowedOrigins);
+    if (!cors) return send(403, {'Content-Type': 'text/plain'}, 'Origin not allowed');
+    const boardPath = path === '/live-roster' || (path === '/status' && publicStatus);
     // Browsers omit Origin on no-cors requests (<img>, mode: 'no-cors'); refuse those from other sites.
     const fetchSite = request.headers['sec-fetch-site'];
-    if (path === '/live-roster' && request.headers.origin === undefined && fetchSite && !['none', 'same-origin'].includes(fetchSite)) return send(403, {'Content-Type': 'text/plain'}, 'Origin not allowed');
-    if (path === '/' && request.method === 'GET') return send(200, {'Content-Type': 'text/html; charset=utf-8'}, STATUS_PAGE);
-    if (path !== '/live-roster') return send(404, {...cors, 'Content-Type': 'text/plain'}, 'Not found');
+    if (boardPath && request.headers.origin === undefined && fetchSite && !['none', 'same-origin'].includes(fetchSite)) return send(403, {'Content-Type': 'text/plain'}, 'Origin not allowed');
+    if (path === '/' && request.method === 'GET') return send(200, {'Content-Type': 'text/html; charset=utf-8'}, page);
+    if (!boardPath) return send(404, {...cors, 'Content-Type': 'text/plain'}, 'Not found');
     if (request.method === 'OPTIONS') {
       const preflight = {...cors, 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Max-Age': '600'};
       if (request.headers['access-control-request-private-network'] === 'true') preflight['Access-Control-Allow-Private-Network'] = 'true';
       return send(204, preflight);
     }
     if (request.method !== 'GET') return send(405, {...cors, Allow: 'GET, OPTIONS'});
+    if (path === '/status') return send(200, {...cors, 'Content-Type': 'application/json; charset=utf-8'}, JSON.stringify(publicStatus()));
+    if (request.headers.origin !== undefined) onBoardRequest();
     let body;
     try {
       body = await liveRoster();
@@ -95,6 +100,8 @@ export function createHelperServer({readConsoleLog, getLocalAccountId, fetchReal
     };
     handle(request, send).catch(() => send(400, {'Content-Type': 'text/plain'}, 'Bad request'));
   });
+  // The setup token exists only once this helper owns the port; main() hands the API over then.
+  server.setSetup = ({setupApi: api, page: html}) => { setupApi = api; page = html; };
   return server;
 }
 
