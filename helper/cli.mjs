@@ -1,0 +1,86 @@
+// helper/cli.mjs
+// Command-line parts of the helper: --version, --setup, --stop, --uninstall.
+import {randomBytes} from 'node:crypto';
+import {spawn} from 'node:child_process';
+import {chmod, readFile, rm, unlink as removeFile, writeFile} from 'node:fs/promises';
+import http from 'node:http';
+import {dataFile} from './paths.mjs';
+
+export function parseCommand(argv) {
+  if (!argv.length) return 'run';
+  return {'--setup': 'setup', '--version': 'version', '--stop': 'stop', '--uninstall': 'uninstall'}[argv[0]] || 'help';
+}
+
+export async function writeSetupToken(dir) {
+  const token = randomBytes(32).toString('hex');
+  const file = dataFile(dir, 'setupToken');
+  await writeFile(file, token, {mode: 0o600});
+  await chmod(file, 0o600);
+  return token;
+}
+
+function postLocal(options, body) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(options, res => { res.resume(); res.on('end', () => resolve({status: res.statusCode})); });
+    req.setTimeout(5000, () => req.destroy(Object.assign(new Error('timeout'), {code: 'ETIMEDOUT'})));
+    req.on('error', reject);
+    req.end(body);
+  });
+}
+
+export async function stopRunning({dir, port, request = postLocal}) {
+  const token = (await readFile(dataFile(dir, 'setupToken'), 'utf8').catch(() => '')).trim();
+  try {
+    const res = await request({host: '127.0.0.1', port, method: 'POST', path: '/setup/stop', headers: {
+      Host: `127.0.0.1:${port}`, Origin: `http://127.0.0.1:${port}`, 'Content-Type': 'application/json', 'X-Setup-Token': token,
+    }}, '{}');
+    return res.status === 200
+      ? {stopped: true, message: 'The helper was stopped.'}
+      : {stopped: false, message: 'A helper is running but did not accept the stop request. Close its window, or end it in your task manager.'};
+  } catch (error) {
+    return {stopped: false, message: error?.code === 'ECONNREFUSED' ? 'The helper is not running.' : 'Could not reach the helper.'};
+  }
+}
+
+export function spawnDetached(command, args) {
+  // cmd.exe parses its own command line; Node's argument quoting would break the quoted path.
+  spawn(command, args, {detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: command === 'cmd.exe'}).unref();
+}
+
+export async function uninstall({dir, port, sea, execPath, platform = process.platform, setAutostart, request, unlink = removeFile, spawnDetached: detach = spawnDetached}) {
+  const lines = [];
+  lines.push((await stopRunning({dir, port, request})).message);
+  lines.push((await setAutostart(false)).message);
+  for (const name of ['token', 'account', 'setupToken']) await rm(dataFile(dir, name), {force: true});
+  lines.push('Removed the bot sign-in from this computer.');
+  if (sea) {
+    if (platform === 'win32') {
+      // A running .exe cannot delete itself; a hidden cmd removes it once this process has exited.
+      detach('cmd.exe', ['/d', '/c', `ping -n 3 127.0.0.1 >nul & del /f /q "${execPath}"`]);
+      lines.push('Removed the helper program.');
+    } else {
+      try {
+        await unlink(execPath);
+        lines.push('Removed the helper program.');
+      } catch {
+        lines.push(`Delete ${execPath} yourself.`);
+      }
+    }
+  }
+  lines.push("To cancel the saved sign-in everywhere: in the bot account's Steam app, Steam Guard → Deauthorize all other devices.");
+  return lines;
+}
+
+export function installKind({sea, execPath, installDir}) {
+  if (!sea) return 'repo';
+  const folder = installDir.replace(/[\\/]+$/, '');
+  return execPath.startsWith(`${folder}/`) || execPath.startsWith(`${folder}\\`) ? 'script' : 'download';
+}
+
+export function openBrowser(url, {platform = process.platform, spawnDetached: detach = spawnDetached} = {}) {
+  try {
+    if (platform === 'darwin') detach('open', [url]);
+    else if (platform === 'win32') detach('explorer.exe', [url]);
+    else detach('xdg-open', [url]);
+  } catch { /* the console line with the address is enough */ }
+}

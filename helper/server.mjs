@@ -3,16 +3,26 @@
 // current lobby, then asks the Dota game coordinator through a separate bot Steam account
 // for its players (falling back to the Steam Web API for published games).
 // It never reads game memory or injects anything into the game.
+import {randomBytes} from 'node:crypto';
 import {createServer} from 'node:http';
-import {open, readFile} from 'node:fs/promises';
+import {open, readFile, rm, stat} from 'node:fs/promises';
 import {homedir} from 'node:os';
-import {join} from 'node:path';
+import {dirname, join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {
   DEFAULT_ALLOWED_ORIGINS, corsHeaders, isLocalHost, libraryPathsFromVdf, localAccountFromLoginUsers,
   redact, serverSteamIdFromLog, shapeGcRoster, shapeLiveRoster, steamKeyFrom,
 } from './lib.mjs';
 import {lastLobbyFromLog} from './gc/lobby-log.mjs';
+import {dotaRunningCheck} from './gc/dota-watch.mjs';
+import {dataDir, dataFile, installDir, prepareDataDir} from './paths.mjs';
+import {VERSION} from './version.mjs';
+import {createUpdateCheck} from './update-check.mjs';
+import {createSignIn, readBotAccount, saveBotLogin} from './sign-in.mjs';
+import {createBotController} from './bot-controller.mjs';
+import {createSetupApi} from './setup-api.mjs';
+import {autostartState, setAutostart} from './autostart.mjs';
+import {installKind, openBrowser, parseCommand, stopRunning, uninstall, writeSetupToken} from './cli.mjs';
 
 const HOST = '127.0.0.1';
 const PORT = 8765; // the board links here as LOCAL_HELPER_ORIGIN in web/constants.js
@@ -146,6 +156,26 @@ async function readConsoleLog() {
   return null;
 }
 
+async function consoleLogInfo() {
+  for (const path of await consoleLogCandidates()) {
+    try {
+      return {found: true, modifiedAt: (await stat(path)).mtime.toISOString()};
+    } catch { /* try the next Steam library */ }
+  }
+  return {found: false, modifiedAt: null};
+}
+
+async function isSea() {
+  try { return (await import('node:sea')).isSea(); } catch { return false; }
+}
+
+// Replaced by the real setup page in PR 2. The token is 64 hex characters, so it needs no escaping.
+const placeholderPage = token => `<!doctype html><meta charset="utf-8"><meta name="captains-setup-token" content="${token}"><title>Captain's Draft Board helper</title>
+<body style="font:16px system-ui;max-width:40rem;margin:2rem auto;padding:0 1rem">
+<h1>Captain's Draft Board helper is running</h1>
+<p>On the board, choose Setup → Enemy scouting → Detect live lineup.</p>
+<p>Sign the bot in with <code>npm run bot-login</code> in the helper folder; a setup page here comes with the next helper version.</p></body>`;
+
 async function getLocalAccountId() {
   if (/^\d+$/.test(process.env.DOTA_ACCOUNT_ID || '')) return process.env.DOTA_ACCOUNT_ID;
   for (const root of steamRoots()) {
@@ -188,88 +218,131 @@ export function steamFetcher(key, fetchImpl = fetch) {
 }
 
 async function main() {
+  const command = parseCommand(process.argv.slice(2));
+  if (command === 'version') { console.log(VERSION); return; }
+  if (command === 'help') { console.log('Usage: captains-helper [--setup | --version | --stop | --uninstall]'); return; }
   if (Number(process.versions.node.split('.')[0]) < 20) {
     console.error(`Node.js 20 or newer is required (found ${process.version}). Install the LTS version from https://nodejs.org.`);
     process.exitCode = 1;
     return;
   }
-  const keyFile = fileURLToPath(new URL('./steam-key.txt', import.meta.url));
-  const tokenFile = fileURLToPath(new URL('./bot-login-token.txt', import.meta.url));
-  const key = steamKeyFrom(process.env.STEAM_WEB_API_KEY, await readText(keyFile));
-  const refreshToken = ((await readText(tokenFile)) || '').trim();
-  if (key && !/^[0-9A-F]{32}$/i.test(key)) {
-    console.error('The Steam Web API key must be 32 letters and digits (0-9, A-F). Check steam-key.txt.');
-    process.exitCode = 1;
+  const port = Number(process.env.HELPER_PORT || PORT);
+  const dir = dataDir();
+  const sea = await isSea();
+  const helperDir = dirname(fileURLToPath(import.meta.url));
+  if (command === 'stop') { console.log((await stopRunning({dir, port})).message); return; }
+  if (command === 'uninstall') {
+    for (const line of await uninstall({dir, port, sea, execPath: process.execPath, setAutostart: on => setAutostart(on, {sea})})) console.log(line);
     return;
   }
-  const secrets = [key, refreshToken];
-  // Started at login (npm run autostart-on) the output goes to a log file, so stamp each line.
-  const stamp = () => (process.env.HELPER_AUTOSTART === '1' ? `${new Date().toISOString()} ` : '');
+
+  const autostarted = process.env.HELPER_AUTOSTART === '1';
+  const secrets = [];
+  const stamp = () => (autostarted ? `${new Date().toISOString()} ` : '');
   const log = message => console.log(stamp() + secrets.reduce((text, secret) => redact(text, secret), String(message)));
-  let bot = null;
-  if (refreshToken) {
-    try {
-      const {default: SteamUser} = await import('steam-user');
-      const {startBot} = await import('./gc/bot.mjs');
-      const {createDotaWatch, dotaRunningCheck} = await import('./gc/dota-watch.mjs');
-      // Sign in with the newest token: Steam may renew it while the helper runs.
-      const currentToken = () => secrets.at(-1) || refreshToken;
-      // The bot signs in only while Dota is running.
-      bot = createDotaWatch({
-        isDotaRunning: dotaRunningCheck(),
-        startBot: () => startBot({SteamUser, refreshToken: currentToken(), tokenFile, log, onToken: token => secrets.push(token)}),
-        log,
-      });
-    } catch {
-      console.error('The bot needs one dependency. Run this once in the helper folder:  npm ci --ignore-scripts');
-    }
-  }
-  if (!bot && !key) {
-    console.error([
-      'Nothing to read the lineup with. Set up at least one of:',
-      '  - the bot account (recommended, works during picks): run "npm ci --ignore-scripts" and "npm run bot-login" in the helper folder;',
-      `  - a Steam Web API key on one line in ${keyFile} (only works for games Valve publishes for spectating).`,
-    ].join('\n'));
+  await prepareDataDir({dir, legacyDir: sea ? null : helperDir, log});
+  const key = steamKeyFrom(process.env.STEAM_WEB_API_KEY, await readText(dataFile(dir, 'steamKey')));
+  if (key && !/^[0-9A-F]{32}$/i.test(key)) {
+    console.error(`The Steam Web API key must be 32 letters and digits (0-9, A-F). Check ${dataFile(dir, 'steamKey')}.`);
     process.exitCode = 1;
     return;
   }
-  const allowedOrigins = process.env.HELPER_ALLOWED_ORIGINS
-    ? process.env.HELPER_ALLOWED_ORIGINS.split(',').map(origin => origin.trim()).filter(Boolean)
-    : DEFAULT_ALLOWED_ORIGINS;
+  if (key) secrets.push(key);
+  const savedAccount = await readBotAccount(dir);
+  if (savedAccount) secrets.push(savedAccount);
+
+  const loadSteamUser = async () => (await import('steam-user')).default;
+  const controller = createBotController({
+    loadSteamUser,
+    readToken: () => readText(dataFile(dir, 'token')),
+    deleteToken: async () => {
+      await rm(dataFile(dir, 'token'), {force: true});
+      await rm(dataFile(dir, 'account'), {force: true});
+    },
+    isDotaRunning: dotaRunningCheck(),
+    tokenFile: dataFile(dir, 'token'),
+    log,
+    onSecret: token => secrets.push(token),
+  });
+  const signIn = createSignIn({
+    loadSteamUser,
+    save: (token, accountName) => { secrets.push(accountName); return saveBotLogin({dir, token, accountName}); },
+    onSignedIn: token => void controller.useToken(token),
+    log,
+  });
+  const updates = createUpdateCheck({currentVersion: VERSION});
+  let boardSeenAt = null;
+  let lastLogInfo = {found: false, modifiedAt: null};
+
   const server = createHelperServer({
     readConsoleLog, getLocalAccountId, fetchRealtimeStats: key ? steamFetcher(key) : null,
-    lookupLobby: bot?.lookupLobby || null, allowedOrigins, port: PORT, log,
+    lookupLobby: lobbyId => controller.lookupLobby(lobbyId),
+    allowedOrigins: process.env.HELPER_ALLOWED_ORIGINS
+      ? process.env.HELPER_ALLOWED_ORIGINS.split(',').map(origin => origin.trim()).filter(Boolean)
+      : DEFAULT_ALLOWED_ORIGINS,
+    port, log,
+    onBoardRequest: () => { boardSeenAt = Date.now(); },
+    publicStatus: () => ({version: VERSION, update: updates.available()?.version ?? null, bot: controller.status().state, consoleLog: lastLogInfo.found}),
   });
+
   const shutdown = () => {
-    bot?.stop();
+    controller.stop();
+    signIn.cancel();
     setTimeout(() => process.exit(0), 300);
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
   server.on('error', error => {
     if (error.code === 'EADDRINUSE') {
-      console.error(`Port ${PORT} is already in use. Close the other helper window and try again.`);
+      console.error(`A helper is already running at http://${HOST}:${port}. Open that address to see it.`);
       // Started at login while another helper is open: stop quietly instead of being restarted.
-      process.exitCode = process.env.HELPER_AUTOSTART === '1' ? 0 : 1;
+      process.exitCode = autostarted ? 0 : 1;
     } else {
       console.error('The helper could not start.');
       process.exitCode = 1;
     }
-    bot?.stop();
     setTimeout(() => process.exit(), 300);
   });
-  server.listen(PORT, HOST, async () => {
-    // Only now that this helper owns the port: a second helper must not sign the same bot in.
-    if (bot) {
-      void bot.check();
-      setInterval(() => void bot.check(), 15000).unref();
+  server.listen(port, HOST, async () => {
+    // Only now that this helper owns the port: write the page token and let the bot sign in.
+    const setupToken = await writeSetupToken(dir).catch(() => randomBytes(32).toString('hex'));
+    server.setSetup({
+      page: placeholderPage(setupToken),
+      setupApi: createSetupApi({
+        setupToken, port, signIn, controller, onStop: shutdown,
+        autostart: {set: on => setAutostart(on, {sea, startNow: false}), state: () => autostartState({sea})},
+        getState: async () => {
+          lastLogInfo = await consoleLogInfo();
+          return {
+            version: VERSION,
+            update: updates.available(),
+            installKind: installKind({sea, execPath: process.execPath, installDir: installDir()}),
+            consoleLog: lastLogInfo,
+            dotaRunning: await dotaRunningCheck()().catch(() => null),
+            bot: {...controller.status(), accountName: await readBotAccount(dir)},
+            signIn: signIn.state(),
+            boardSeenAt: boardSeenAt ? new Date(boardSeenAt).toISOString() : null,
+            autostart: await autostartState({sea}),
+          };
+        },
+      }),
+    });
+    await controller.init();
+    void controller.check();
+    setInterval(() => void controller.check(), 15000).unref();
+    if (process.env.HELPER_NO_UPDATE_CHECK !== '1') {
+      void updates.check();
+      setInterval(() => void updates.check(), 3600000).unref();
     }
-    console.log(`Captain's Draft Board helper running at http://${HOST}:${PORT}`);
-    console.log(`Allowed sites: ${allowedOrigins.join(', ')}`);
-    console.log(`Lineup sources: ${[bot && 'bot account (signs in while Dota is running)', key && 'Steam Web API'].filter(Boolean).join(', ')}.`);
-    console.log((await readConsoleLog()) == null ? 'Dota console log not found yet. Add -condebug to the Dota 2 launch options, or set DOTA_CONSOLE_LOG.' : 'Dota console log found.');
-    console.log((await getLocalAccountId()) ? 'Steam account found.' : 'Steam account not found. Set DOTA_ACCOUNT_ID to your Dota friend ID.');
-    console.log('Keep this window open while you play. Press Ctrl+C to stop.');
+    lastLogInfo = await consoleLogInfo();
+    const url = `http://${HOST}:${port}/`;
+    console.log(`Captain's Draft Board helper ${VERSION} running at ${url}`);
+    console.log(lastLogInfo.found ? 'Dota console log found.' : 'Dota console log not found yet. Add -condebug to the Dota 2 launch options, or set DOTA_CONSOLE_LOG.');
+    const botState = controller.status().state;
+    if (botState === 'not-set-up') console.log(`Bot not set up yet. Open ${url} to sign it in.`);
+    if (botState === 'missing-dependency') console.log('The bot needs one dependency. Run this once in the helper folder:  npm ci --ignore-scripts');
+    if ((command === 'setup' || (botState === 'not-set-up' && !autostarted)) && process.env.HELPER_NO_BROWSER !== '1') openBrowser(url);
+    if (!autostarted) console.log('Keep this window open while you play. Press Ctrl+C to stop.');
   });
 }
 
