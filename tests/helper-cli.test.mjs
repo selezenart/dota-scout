@@ -1,7 +1,7 @@
 // tests/helper-cli.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp, readFile, writeFile, stat, access} from 'node:fs/promises';
+import {mkdtemp, readFile, writeFile, stat, access, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawn} from 'node:child_process';
@@ -13,7 +13,16 @@ import {VERSION} from '../helper/version.mjs';
 
 const REPO = new URL('..', import.meta.url);
 const refused = async () => { throw Object.assign(new Error('refused'), {code: 'ECONNREFUSED'}); };
-const tempDir = () => mkdtemp(join(tmpdir(), 'helper-cli-'));
+const made = [];
+const tempDir = async () => { const dir = await mkdtemp(join(tmpdir(), 'helper-cli-')); made.push(dir); return dir; };
+test.after(async () => { for (const dir of made) await rm(dir, {recursive: true, force: true}); });
+
+// A helper run by a test sees only what the test gives it: no real Steam key, no legacy files, no browser.
+const helperEnv = (dir, extra = {}) => {
+  const env = {...process.env};
+  for (const key of Object.keys(env)) if (/^(STEAM_|DOTA_)/.test(key) || key === 'HELPER_ALLOWED_ORIGINS') delete env[key];
+  return {...env, CAPTAINS_HELPER_DATA: dir, HELPER_NO_LEGACY_MIGRATION: '1', HELPER_NO_BROWSER: '1', HELPER_NO_UPDATE_CHECK: '1', HELPER_AUTOSTART: '', ...extra};
+};
 
 test('cli: commands', () => {
   assert.equal(parseCommand([]), 'run');
@@ -75,6 +84,20 @@ test('cli: --uninstall on Windows deletes the running .exe after it exits', asyn
   assert.deepEqual(calls, [['cmd.exe', '/d', '/c', 'ping -n 3 127.0.0.1 >nul & del /f /q "C:\\L\\CaptainsHelper\\captains-helper.exe"']]);
 });
 
+test('cli: --uninstall on Windows does not run del for a path cmd would expand', async () => {
+  const calls = [];
+  const lines = await uninstall({dir: await tempDir(), port: 8765, sea: true, execPath: 'C:\\100%\\PATH%\\captains-helper.exe', platform: 'win32',
+    setAutostart: async () => ({ok: true, message: ''}), request: refused, unlink: async () => calls.push('unlink'), spawnDetached: () => calls.push('spawn')});
+  assert.deepEqual(calls, []);
+  assert.ok(lines.includes('Delete C:\\100%\\PATH%\\captains-helper.exe yourself.'));
+});
+
+test('cli: --uninstall says what stays in the data folder', async () => {
+  const dir = await tempDir();
+  const lines = await uninstall({dir, port: 8765, sea: false, execPath: '/usr/bin/node', platform: 'linux', setAutostart: async () => ({ok: true, message: ''}), request: refused});
+  assert.ok(lines.includes(`steam-key.txt (if any) and helper.log are still in ${dir}; delete that folder to remove everything.`));
+});
+
 test('cli: --uninstall from the repo keeps the scripts', async () => {
   const calls = [];
   await uninstall({dir: await tempDir(), port: 8765, sea: false, execPath: '/usr/bin/node', platform: 'linux', setAutostart: async () => ({ok: true, message: ''}),
@@ -97,7 +120,7 @@ test('cli: opens the page with the system browser', () => {
 });
 
 test('server: --version prints the version and exits', async () => {
-  const child = spawn(process.execPath, ['helper/server.mjs', '--version'], {cwd: REPO});
+  const child = spawn(process.execPath, ['helper/server.mjs', '--version'], {cwd: REPO, env: helperEnv(await tempDir())});
   let out = '';
   child.stdout.on('data', c => out += c);
   assert.equal(await new Promise(r => child.on('exit', r)), 0);
@@ -109,7 +132,7 @@ test('server (review focus 1): a second helper exits and keeps the first one\'s 
   const blocker = net.createServer();
   await new Promise(r => blocker.listen(0, '127.0.0.1', r));
   await writeFile(join(dir, FILES.setupToken), 'e'.repeat(64));
-  const child = spawn(process.execPath, ['helper/server.mjs'], {cwd: REPO, env: {...process.env, CAPTAINS_HELPER_DATA: dir, HELPER_PORT: String(blocker.address().port), HELPER_NO_BROWSER: '1', HELPER_AUTOSTART: ''}});
+  const child = spawn(process.execPath, ['helper/server.mjs'], {cwd: REPO, env: helperEnv(dir, {HELPER_PORT: String(blocker.address().port)})});
   let err = '';
   child.stderr.on('data', c => err += c);
   const code = await new Promise(r => child.on('exit', r));
@@ -125,7 +148,7 @@ test('server: runs without a bot, serves /status, and --stop ends it', async () 
   await new Promise(r => probe.listen(0, '127.0.0.1', r));
   const port = probe.address().port;
   await new Promise(r => probe.close(r));
-  const env = {...process.env, CAPTAINS_HELPER_DATA: dir, HELPER_PORT: String(port), HELPER_NO_BROWSER: '1', HELPER_NO_UPDATE_CHECK: '1', HELPER_AUTOSTART: ''};
+  const env = helperEnv(dir, {HELPER_PORT: String(port)});
   const child = spawn(process.execPath, ['helper/server.mjs'], {cwd: REPO, env});
   let out = '';
   child.stdout.on('data', c => out += c);
@@ -146,6 +169,9 @@ test('server: runs without a bot, serves /status, and --stop ends it', async () 
   await new Promise(r => stop.on('exit', r));
   assert.match(stopOut, /The helper was stopped/);
   assert.equal(await new Promise(r => child.on('exit', r)), 0);
+  // Repo mode must not have pulled the checkout's own secrets into the test's data folder.
+  await assert.rejects(access(join(dir, FILES.token)));
+  await assert.rejects(access(join(dir, FILES.steamKey)));
 });
 
 test('cli: a missing opener command does not crash the process', async () => {
@@ -169,7 +195,7 @@ test('cli: --uninstall keeps the program while a helper still runs', async () =>
 
 test('server: a bad HELPER_PORT is refused before listening', async () => {
   const dir = await tempDir();
-  const child = spawn(process.execPath, ['helper/server.mjs'], {cwd: REPO, env: {...process.env, CAPTAINS_HELPER_DATA: dir, HELPER_PORT: 'abc', HELPER_NO_BROWSER: '1', HELPER_NO_UPDATE_CHECK: '1', HELPER_AUTOSTART: ''}});
+  const child = spawn(process.execPath, ['helper/server.mjs'], {cwd: REPO, env: helperEnv(dir, {HELPER_PORT: 'abc'})});
   let err = '';
   child.stderr.on('data', c => err += c);
   assert.equal(await new Promise(r => child.on('exit', r)), 1);

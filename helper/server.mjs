@@ -246,7 +246,7 @@ async function main() {
   const secrets = [];
   const stamp = () => (autostarted ? `${new Date().toISOString()} ` : '');
   const log = message => console.log(stamp() + secrets.reduce((text, secret) => redact(text, secret), String(message)));
-  await prepareDataDir({dir, legacyDir: sea ? null : helperDir, log});
+  await prepareDataDir({dir, legacyDir: sea || process.env.HELPER_NO_LEGACY_MIGRATION === '1' ? null : helperDir, log});
   const key = steamKeyFrom(process.env.STEAM_WEB_API_KEY, await readText(dataFile(dir, 'steamKey')));
   if (key && !/^[0-9A-F]{32}$/i.test(key)) {
     console.error(`The Steam Web API key must be 32 letters and digits (0-9, A-F). Check ${dataFile(dir, 'steamKey')}.`);
