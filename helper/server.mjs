@@ -72,7 +72,7 @@ export function createHelperServer({readConsoleLog, getLocalAccountId, fetchReal
     // Browsers omit Origin on no-cors requests (<img>, mode: 'no-cors'); refuse those from other sites.
     const fetchSite = request.headers['sec-fetch-site'];
     if (boardPath && request.headers.origin === undefined && fetchSite && !['none', 'same-origin'].includes(fetchSite)) return send(403, {'Content-Type': 'text/plain'}, 'Origin not allowed');
-    if (path === '/' && request.method === 'GET') return send(200, {'Content-Type': 'text/html; charset=utf-8'}, page);
+    if (path === '/' && request.method === 'GET') return send(200, {'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'"}, page);
     if (!boardPath) return send(404, {...cors, 'Content-Type': 'text/plain'}, 'Not found');
     if (request.method === 'OPTIONS') {
       const preflight = {...cors, 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Max-Age': '600'};

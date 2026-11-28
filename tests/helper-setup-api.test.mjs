@@ -155,6 +155,23 @@ test('status: a board lineup request counts as "board connected"', async () => {
   });
 });
 
+test('setup page: cannot be framed by other sites, before or after setSetup', async () => {
+  const server = createHelperServer({readConsoleLog: async () => null, getLocalAccountId: async () => null, allowedOrigins: [BOARD], port: 0});
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  try {
+    const first = await call({port, method: 'GET', path: '/'});
+    assert.equal(first.status, 200);
+    assert.equal(first.headers['x-frame-options'], 'DENY');
+    assert.equal(first.headers['content-security-policy'], "frame-ancestors 'none'");
+    server.setSetup({setupApi: null, page: '<p>x</p>'});
+    const second = await call({port, method: 'GET', path: '/'});
+    assert.equal(second.json, '<p>x</p>');
+    assert.equal(second.headers['x-frame-options'], 'DENY');
+    assert.equal(second.headers['content-security-policy'], "frame-ancestors 'none'");
+  } finally { await new Promise(r => server.close(r)); }
+});
+
 test('setupRequestAllowed: unit checks', () => {
   const base = {method: 'POST', port: 8765, setupToken: TOKEN, headers: {origin: 'http://127.0.0.1:8765', 'content-type': 'application/json; charset=utf-8', 'x-setup-token': TOKEN}};
   assert.equal(setupRequestAllowed(base), true);
