@@ -5,6 +5,7 @@ import http from 'node:http';
 import {Readable} from 'node:stream';
 import {createHelperServer} from '../helper/server.mjs';
 import {createSetupApi, setupRequestAllowed} from '../helper/setup-api.mjs';
+import {PAGE_CSP} from '../helper/setup-assets.mjs';
 
 const BOARD = 'https://captains-board.vercel.app';
 const TOKEN = 'a'.repeat(64);
@@ -163,12 +164,12 @@ test('setup page: cannot be framed by other sites, before or after setSetup', as
     const first = await call({port, method: 'GET', path: '/'});
     assert.equal(first.status, 200);
     assert.equal(first.headers['x-frame-options'], 'DENY');
-    assert.equal(first.headers['content-security-policy'], "frame-ancestors 'none'");
+    assert.equal(first.headers['content-security-policy'], PAGE_CSP);
     server.setSetup({setupApi: null, page: '<p>x</p>'});
     const second = await call({port, method: 'GET', path: '/'});
     assert.equal(second.json, '<p>x</p>');
     assert.equal(second.headers['x-frame-options'], 'DENY');
-    assert.equal(second.headers['content-security-policy'], "frame-ancestors 'none'");
+    assert.equal(second.headers['content-security-policy'], PAGE_CSP);
   } finally { await new Promise(r => server.close(r)); }
 });
 

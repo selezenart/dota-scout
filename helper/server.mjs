@@ -21,7 +21,8 @@ import {createUpdateCheck} from './update-check.mjs';
 import {createSignIn, readBotAccount, saveBotLogin} from './sign-in.mjs';
 import {createBotController} from './bot-controller.mjs';
 import {createSetupApi} from './setup-api.mjs';
-import {autostartState, setAutostart} from './autostart.mjs';
+import {autostartState, protectedFolder, setAutostart} from './autostart.mjs';
+import {PAGE_CSP, fallbackPage, loadSetupAssets, pageWithToken} from './setup-assets.mjs';
 import {installKind, openBrowser, parseCommand, stopRunning, uninstall, writeSetupToken} from './cli.mjs';
 
 const HOST = '127.0.0.1';
@@ -33,7 +34,7 @@ const STATUS_PAGE = `<!doctype html><meta charset="utf-8"><title>Captain's Draft
 <p>Keep the helper window open while you play. On the board, choose Setup → Enemy scouting → Detect live lineup.</p>
 <p><a href="/live-roster">Current live roster status</a></p></body>`;
 
-export function createHelperServer({readConsoleLog, getLocalAccountId, fetchRealtimeStats = null, lookupLobby = null, allowedOrigins = DEFAULT_ALLOWED_ORIGINS, port, log = () => {}, setupApi = null, publicStatus = null, onBoardRequest = () => {}, page = STATUS_PAGE}) {
+export function createHelperServer({readConsoleLog, getLocalAccountId, fetchRealtimeStats = null, lookupLobby = null, allowedOrigins = DEFAULT_ALLOWED_ORIGINS, port, log = () => {}, setupApi = null, publicStatus = null, onBoardRequest = () => {}, page = STATUS_PAGE, assets = null}) {
   async function liveRoster() {
     const text = await readConsoleLog();
     if (text == null) return {status: 'waiting', message: 'Dota console log not found. Add -condebug to the Dota 2 launch options and restart Dota.'};
@@ -76,13 +77,22 @@ export function createHelperServer({readConsoleLog, getLocalAccountId, fetchReal
     const path = new URL(request.url, 'http://localhost').pathname;
     // The setup page's own actions are checked in setup-api.mjs and never get CORS headers.
     if (path.startsWith('/setup/')) return setupApi ? setupApi.handle(request, send) : send(404, {'Content-Type': 'text/plain'}, 'Not found');
+    // The setup page's own files: same-origin only, exact names, never CORS-readable.
+    if (path.startsWith('/assets/')) {
+      const own = server.address()?.port;
+      if (request.headers.origin !== undefined && ![`http://127.0.0.1:${own}`, `http://localhost:${own}`].includes(request.headers.origin)) return send(403, {'Content-Type': 'text/plain'}, 'Origin not allowed');
+      if (request.method !== 'GET') return send(405, {Allow: 'GET'});
+      const asset = assets?.get(path);
+      if (!asset) return send(404, {'Content-Type': 'text/plain'}, 'Not found');
+      return send(200, {'Content-Type': asset.type, 'X-Content-Type-Options': 'nosniff'}, asset.body);
+    }
     const cors = corsHeaders(request.headers.origin, allowedOrigins);
     if (!cors) return send(403, {'Content-Type': 'text/plain'}, 'Origin not allowed');
     const boardPath = path === '/live-roster' || (path === '/status' && publicStatus);
     // Browsers omit Origin on no-cors requests (<img>, mode: 'no-cors'); refuse those from other sites.
     const fetchSite = request.headers['sec-fetch-site'];
     if (boardPath && request.headers.origin === undefined && fetchSite && !['none', 'same-origin'].includes(fetchSite)) return send(403, {'Content-Type': 'text/plain'}, 'Origin not allowed');
-    if (path === '/' && request.method === 'GET') return send(200, {'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'"}, page);
+    if (path === '/' && request.method === 'GET') return send(200, {'Content-Type': 'text/html; charset=utf-8', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': PAGE_CSP}, page);
     if (!boardPath) return send(404, {...cors, 'Content-Type': 'text/plain'}, 'Not found');
     if (request.method === 'OPTIONS') {
       const preflight = {...cors, 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Max-Age': '600'};
@@ -111,7 +121,7 @@ export function createHelperServer({readConsoleLog, getLocalAccountId, fetchReal
     handle(request, send).catch(() => send(400, {'Content-Type': 'text/plain'}, 'Bad request'));
   });
   // The setup token exists only once this helper owns the port; main() hands the API over then.
-  server.setSetup = ({setupApi: api, page: html}) => { setupApi = api; page = html; };
+  server.setSetup = ({setupApi: api, page: html, assets: files}) => { setupApi = api; page = html; if (files !== undefined) assets = files; };
   return server;
 }
 
@@ -168,13 +178,6 @@ async function consoleLogInfo() {
 async function isSea() {
   try { return (await import('node:sea')).isSea(); } catch { return false; }
 }
-
-// Replaced by the real setup page in PR 2. The token is 64 hex characters, so it needs no escaping.
-const placeholderPage = token => `<!doctype html><meta charset="utf-8"><meta name="captains-setup-token" content="${token}"><title>Captain's Draft Board helper</title>
-<body style="font:16px system-ui;max-width:40rem;margin:2rem auto;padding:0 1rem">
-<h1>Captain's Draft Board helper is running</h1>
-<p>On the board, choose Setup → Enemy scouting → Detect live lineup.</p>
-<p>Sign the bot in with <code>npm run bot-login</code> in the helper folder; a setup page here comes with the next helper version.</p></body>`;
 
 async function getLocalAccountId() {
   if (/^\d+$/.test(process.env.DOTA_ACCOUNT_ID || '')) return process.env.DOTA_ACCOUNT_ID;
@@ -309,6 +312,7 @@ async function main() {
     }
     setTimeout(() => process.exit(), 300);
   });
+  const setupPage = await loadSetupAssets(process.env.HELPER_SETUP_PAGE_DIR || join(helperDir, 'setup-page', 'dist'));
   server.listen(port, HOST, async () => {
     // Only now that this helper owns the port: write the page token and let the bot sign in.
     const setupToken = await writeSetupToken(dir).catch(() => {
@@ -316,7 +320,8 @@ async function main() {
       return randomBytes(32).toString('hex');
     });
     server.setSetup({
-      page: placeholderPage(setupToken),
+      page: setupPage ? pageWithToken(setupPage.html, setupToken) : fallbackPage(setupToken),
+      assets: setupPage?.assets ?? new Map(),
       setupApi: createSetupApi({
         setupToken, port, signIn, controller, onStop: shutdown,
         autostart: {set: on => setAutostart(on, {sea, startNow: false}), state: () => autostartState({sea})},
@@ -331,7 +336,10 @@ async function main() {
             bot: {...controller.status(), accountName: await readBotAccount(dir)},
             signIn: signIn.state(),
             boardSeenAt: boardSeenAt ? new Date(boardSeenAt).toISOString() : null,
-            autostart: await autostartState({sea}),
+            autostart: {
+              ...(await autostartState({sea})),
+              protectedFolder: process.platform === 'darwin' ? protectedFolder(sea ? dirname(process.execPath) : helperDir) : null,
+            },
           };
         },
       }),
@@ -346,6 +354,7 @@ async function main() {
     lastLogInfo = await consoleLogInfo();
     const url = `http://${HOST}:${port}/`;
     console.log(`Captain's Draft Board helper ${VERSION} running at ${url}`);
+    if (!setupPage) log('Setup page not built; serving a short help page. Run npm run build:helper-page in the repository.');
     console.log(lastLogInfo.found ? 'Dota console log found.' : 'Dota console log not found yet. Add -condebug to the Dota 2 launch options, or set DOTA_CONSOLE_LOG.');
     const botState = controller.status().state;
     if (botState === 'not-set-up') console.log(`Bot not set up yet. Open ${url} to sign it in.`);
