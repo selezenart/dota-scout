@@ -81,6 +81,46 @@ test('sign-in (review focus 2): a second attempt cancels the first; only the new
   assert.deepEqual(saved.map(s => s.token), ['fresh']);
 });
 
+test('sign-in (race a): two overlapping start() calls leave one live session, and only the newest saves', async () => {
+  const created = [];
+  class Tracked extends FakeSteamUser { constructor() { super(); created.push(this); } }
+  const {signIn, saved} = harness({loadSteamUser: async () => { await tick(); return Tracked; }});
+  const first = signIn.start({accountName: 'bot', password: 'one'});
+  const second = signIn.start({accountName: 'bot', password: 'two'});
+  await Promise.all([first, second]);
+  assert.equal(created.filter(u => !u.loggedOff).length, 1);
+  assert.deepEqual(created.at(-1).loggedOnWith, {accountName: 'bot', password: 'two'});
+  for (const u of created) u.emit('refreshToken', u === created.at(-1) ? 'fresh' : 'stale');
+  await tick();
+  assert.deepEqual(saved.map(s => s.token), ['fresh']);
+});
+
+test('sign-in (race b): cancel() while the token is being saved keeps the state idle', async () => {
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const {signIn, signedIn} = harness({save: async () => { await gate; }});
+  await signIn.start({accountName: 'bot', password: 'pw'});
+  FakeSteamUser.last.emit('refreshToken', 'tok');
+  signIn.cancel();
+  release();
+  await tick();
+  assert.deepEqual(signIn.state(), {step: 'idle'});
+  assert.deepEqual(signedIn, []);
+});
+
+test('sign-in (race c): a new start() while the token is being saved owns the state', async () => {
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const {signIn, signedIn} = harness({save: async () => { await gate; }});
+  await signIn.start({accountName: 'bot', password: 'one'});
+  FakeSteamUser.last.emit('refreshToken', 'old');
+  await signIn.start({accountName: 'bot', password: 'two'});
+  release();
+  await tick();
+  assert.deepEqual(signIn.state(), {step: 'signing-in'});
+  assert.deepEqual(signedIn, []);
+});
+
 test('sign-in: gives up after the timeout', async () => {
   const {signIn} = harness({timeoutMs: 20});
   await signIn.start({accountName: 'bot', password: 'pw'});

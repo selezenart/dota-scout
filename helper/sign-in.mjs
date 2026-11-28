@@ -26,6 +26,7 @@ const GUARD_CODE = /^[A-Z0-9]{5}$/;
 export function createSignIn({loadSteamUser, save, onSignedIn, log, timeoutMs = 300000}) {
   let state = {step: 'idle'};
   let session = null; // {user, guard, timer}
+  let attempt = 0; // bumped by every start() and cancel(); an older attempt must not touch state
 
   function end(next) {
     if (session) {
@@ -40,12 +41,14 @@ export function createSignIn({loadSteamUser, save, onSignedIn, log, timeoutMs = 
 
   return {
     state: () => state,
-    cancel: () => end({step: 'idle'}),
+    cancel: () => { ++attempt; end({step: 'idle'}); },
     async start({accountName, password} = {}) {
       if (typeof accountName !== 'string' || !ACCOUNT_NAME.test(accountName)) throw new Error('Enter the bot account name (letters, digits, underscore).');
       if (typeof password !== 'string' || !password || password.length > 200) throw new Error('Enter the bot account password.');
+      const mine = ++attempt;
       end();
       const SteamUser = await loadSteamUser();
+      if (mine !== attempt) return state;
       const user = new SteamUser({dataDirectory: null, autoRelogin: false});
       const current = {user, guard: null, timer: null};
       current.timer = setTimeout(() => { if (session === current) end({step: 'failed', reason: 'Timed out. Try again.'}); }, timeoutMs);
@@ -62,10 +65,12 @@ export function createSignIn({loadSteamUser, save, onSignedIn, log, timeoutMs = 
         end();
         try {
           await save(token, accountName);
+          if (mine !== attempt) return;
           state = {step: 'done', accountName};
           onSignedIn(token);
           log('Bot signed in from the setup page.');
         } catch {
+          if (mine !== attempt) return;
           state = {step: 'failed', reason: 'Could not save the sign-in token.'};
         }
       });
