@@ -40,7 +40,7 @@ npm ci --ignore-scripts
 
 ### 3. Sign in the bot account
 
-Start the helper (`npm start` in the `helper` folder) and open <http://127.0.0.1:8765>. Enter the **bot** account's name and password, then the Steam Guard code from that account's email or Steam app, or approve the sign-in in the Steam app. If the page only shows a short help text, run `npm run build:helper-page` once in the repository folder first.
+Start the helper (`npm start` in the `helper` folder) and open <http://127.0.0.1:8765>. Enter the **bot** account's name and password, then the Steam Guard code from that account's email or Steam app, or approve the sign-in in the Steam app. If the page only shows a short help text, run `npm ci` and then `npm run build:helper-page` once in the repository folder, then restart the helper.
 
 To do it in the terminal instead, run this in the same terminal:
 
