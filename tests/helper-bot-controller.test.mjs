@@ -124,3 +124,55 @@ test('controller: check now without a token', async () => {
   await c.init();
   assert.deepEqual(await c.checkNow(), {ok: false, reason: 'The bot is not set up.'});
 });
+
+test('controller: sign out during check now cancels it and the old bot cannot change anything', async () => {
+  const {c, started} = controller();
+  await c.init();
+  const pending = c.checkNow();
+  await new Promise(r => setImmediate(r));
+  await c.signOut();
+  assert.deepEqual(await pending, {ok: false, reason: 'Cancelled.'});
+  assert.equal(started[0].stopped, true);
+  started[0].options.onStatus('rejected', 'AccessDenied');
+  started[0].options.onStatus('connecting');
+  assert.deepEqual(c.status(), {state: 'not-set-up', reason: null, tokenExpiresAt: null});
+});
+
+test('controller: a new token during check now cancels it and a late rejection is ignored', async () => {
+  const {c, store, started} = controller();
+  await c.init();
+  const pending = c.checkNow();
+  await new Promise(r => setImmediate(r));
+  store.token = jwt({exp: 1900000000});
+  await c.useToken(store.token);
+  assert.deepEqual(await pending, {ok: false, reason: 'Cancelled.'});
+  assert.equal(started[0].stopped, true);
+  started[0].options.onStatus('rejected', 'AccessDenied');
+  assert.equal(c.status().state, 'waiting-for-dota');
+  assert.equal(c.status().tokenExpiresAt, new Date(1900000000 * 1000).toISOString());
+});
+
+test('controller: check now during a watch tick starts only one bot', async () => {
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const {c, started} = controller({isDotaRunning: () => gate.then(() => true)});
+  await c.init();
+  const tick = c.check();
+  const pending = c.checkNow();
+  release();
+  await tick;
+  assert.deepEqual(await pending, {ok: true});
+  assert.equal(started.length, 1);
+});
+
+test('controller: check now reports a bot that cannot start', async () => {
+  const {c} = controller({startBotImpl: () => { throw new Error('boom'); }});
+  await c.init();
+  assert.deepEqual(await c.checkNow(), {ok: false, reason: 'Could not start the bot.'});
+});
+
+test('controller: check now names a missing steam-user', async () => {
+  const {c} = controller({loadSteamUser: async () => { throw new Error('no module'); }});
+  await c.init();
+  assert.deepEqual(await c.checkNow(), {ok: false, reason: 'The helper is missing its steam-user dependency.'});
+});
