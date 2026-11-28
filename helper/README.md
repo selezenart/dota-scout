@@ -60,7 +60,7 @@ The helper keeps its files in one per-user data folder:
 - `helper.log`: the helper's log (used by autostart).
 - `setup-token.txt`: a random token created on each run, used by the local setup page.
 
-An older `bot-login-token.txt` or `steam-key.txt` next to the scripts is copied into the data folder once, when the helper starts.
+An older `bot-login-token.txt` or `steam-key.txt` next to the scripts is moved into the data folder once, when the helper starts (the old file is deleted afterwards).
 
 Commands, run in the `helper` folder:
 
@@ -70,7 +70,7 @@ Commands, run in the `helper` folder:
 | `node server.mjs --setup` | Start the helper and open its page in the browser. |
 | `node server.mjs --version` | Print the helper version. |
 | `node server.mjs --stop` | Stop a running helper. |
-| `node server.mjs --uninstall` | Remove the helper's program files. |
+| `node server.mjs --uninstall` | Stop the helper, turn autostart off and delete the saved bot sign-in; for the packaged helper, also remove the program. The Steam key and log stay in the data folder. |
 | `npm run bot-login` | Sign in the bot account (until the setup page exists, this is how you set it up). |
 | `npm run autostart-on`, `autostart-off`, `autostart-status` | Start at login (macOS, Windows, and Linux through `~/.config/autostart`; Linux is untested). |
 

@@ -96,7 +96,7 @@ export function startBot({SteamUser, refreshToken, tokenFile, log, onToken = () 
     disconnect();
     const reason = SteamUser.EResult?.[error?.eresult] || 'unknown error';
     onStatus('rejected', reason);
-    log(`Bot sign-in failed (${reason}). Open http://127.0.0.1:8765 and sign the bot in again.`);
+    log(`Bot sign-in failed (${reason}). Run "npm run bot-login" in the helper folder (or open http://127.0.0.1:8765 once the setup page is available), then restart the helper.`);
   });
 
   onStatus('signing-in');

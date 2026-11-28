@@ -108,7 +108,7 @@ Check again at <http://127.0.0.1:8765>: the page should no longer load.
 | Board: "Live lineup differs from the assigned players" | The draft already has other players. Open a new draft and detect again. |
 | Helper: `Bot sign-in failed (…)` | Run `npm run bot-login` again in the `helper` folder, then restart the helper. |
 | Helper: `Bot not set up yet` | The bot is not signed in. Do setup step 3. |
-| Helper: `Port 8765 is already in use` | Another helper is already running (a window, or autostart in the background). Use that one or close the window. |
+| Helper: `A helper is already running at http://127.0.0.1:8765` | Another helper is already running (a window, or autostart in the background). Use that one or close the window. |
 | Autostart: nothing happens | Run `npm run autostart-status` and read the log file above. On macOS, if the log shows "Operation not permitted", allow Node in System Settings → Privacy & Security → Files and Folders, or keep the repository outside Documents/Desktop/Downloads. |
 | Helper: `Dota console log not found` | Add `-condebug` (step 1). If Dota is installed in an unusual place, set `DOTA_CONSOLE_LOG` to the full path of `console.log` (see [helper/README.md](../helper/README.md)). |
 | Some players have no account | Their Dota profile hides it. Enter those players manually on the board. |
