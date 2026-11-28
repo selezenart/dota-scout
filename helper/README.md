@@ -21,18 +21,19 @@ The helper only reads files, talks to Steam as the bot account, and calls the St
 
 1. Install [Node.js](https://nodejs.org) 20 or newer (LTS).
 2. In Steam: Dota 2 → Properties → Launch options → add `-condebug`. Restart Dota.
-3. Set up the bot account once, in the `helper` folder:
+3. Set up the bot account once. From the repository, build the setup page first (after `npm ci` in the repo root, run `npm run build:helper-page` once), then in the `helper` folder:
    ```
    npm ci --ignore-scripts
-   npm run bot-login
+   npm start
    ```
-   Type the **bot** account's name, password (hidden) and Steam Guard code. The password is not stored; Steam's sign-in token is saved to `bot-login-token.txt` in the helper data folder (see [Files and commands](#files-and-commands); readable only by your user, outside the repository).
+   Open <http://127.0.0.1:8765>. The setup page shows a status checklist and a bot sign-in form. Type the **bot** account's name and password, then the Steam Guard code from its email or Steam app (or approve the sign-in in the app). The page also has Check now, Sign out and a "Start the helper when I log in" toggle. Without the build, the helper shows a short help page instead.
+   Prefer the terminal? Run `npm run bot-login` in the `helper` folder and type the name, password (hidden) and Steam Guard code. Either way, the password is not stored; Steam's sign-in token is saved to `bot-login-token.txt` in the helper data folder (see [Files and commands](#files-and-commands); readable only by your user, outside the repository).
 4. Optional: put a Steam Web API key from <https://steamcommunity.com/dev/apikey> on one line in `steam-key.txt` in the helper data folder, or set `STEAM_WEB_API_KEY`.
 5. Start the helper and leave its window open:
    - Windows: double-click `helper\start.bat`.
    - macOS/Linux: `./helper/start.sh` (or `npm start` in the `helper` folder).
    It should print `Connected to the Dota game coordinator.`
-   To skip the terminal from now on: `npm run autostart-on` (macOS LaunchAgent / Windows Startup folder). The helper then runs in the background from login, signs the bot in only while Dota is running (checked every 15 s, signed out 2 minutes after Dota closes) and logs to `helper.log` in the helper data folder. `npm run autostart-off` removes it.
+   To skip the terminal from now on: turn on "Start the helper when I log in" on the setup page, or run `npm run autostart-on` (macOS LaunchAgent / Windows Startup folder). The helper then runs in the background from login, signs the bot in only while Dota is running (checked every 15 s, signed out 2 minutes after Dota closes) and logs to `helper.log` in the helper data folder. `npm run autostart-off` removes it.
 6. On the board, take the drafter seat and choose Setup → Enemy scouting → Detect live lineup. Allow the browser's local network prompt if it appears.
 
 ### The bot account
@@ -40,7 +41,7 @@ The helper only reads files, talks to Steam as the bot account, and calls the St
 - Use a separate Steam account, never your main one. It needs Dota 2 in its library (free); the helper adds the free license on first sign-in. Limited accounts (no purchases) work.
 - An automated client on a Steam account is a grey area under Steam's subscriber agreement. If Valve acts on it, the bot account is what is at risk.
 - To sign the bot out for good: delete `bot-login-token.txt` in the helper data folder, and on the bot account use Steam Guard → "Deauthorize all other devices" (or change its password).
-- If the helper prints `Bot sign-in failed`, run `npm run bot-login` again and restart the helper.
+- If the helper prints `Bot sign-in failed`, open <http://127.0.0.1:8765> and sign the bot in again (or run `npm run bot-login`).
 
 ## Files and commands
 
@@ -66,12 +67,12 @@ Commands, run in the `helper` folder:
 
 | Command | What it does |
 | --- | --- |
-| `npm start` or `node server.mjs` | Start the helper. It also runs without a bot set up; <http://127.0.0.1:8765> then shows a placeholder page. |
+| `npm start` or `node server.mjs` | Start the helper. It also runs without a bot set up; <http://127.0.0.1:8765> shows the setup page. |
 | `node server.mjs --setup` | Start the helper and open its page in the browser. |
 | `node server.mjs --version` | Print the helper version. |
 | `node server.mjs --stop` | Stop a running helper. |
 | `node server.mjs --uninstall` | Stop the helper, turn autostart off and delete the saved bot sign-in; for the packaged helper, also remove the program. The Steam key and log stay in the data folder. |
-| `npm run bot-login` | Sign in the bot account (until the setup page exists, this is how you set it up). |
+| `npm run bot-login` | Sign in the bot account from the terminal (the setup page does the same). |
 | `npm run autostart-on`, `autostart-off`, `autostart-status` | Start at login (macOS, Windows, and Linux through `~/.config/autostart`; Linux is untested). |
 
 The helper's `/setup/*` actions accept only the local setup page: an exact local `Origin`, a JSON body and the per-run token from `setup-token.txt`. `/status` is the only new path the board can read: it returns the helper version, whether an update exists, the bot's state and whether the Dota console log was found.
