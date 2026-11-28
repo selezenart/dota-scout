@@ -23,7 +23,7 @@ export function dotaRunningCheck(platform = process.platform, runCommand = run) 
 
 // check() is called on a timer. When the process list cannot be read, the bot stays signed in,
 // so the lineup still works.
-export function createDotaWatch({isDotaRunning, startBot, log = () => {}, graceMs = 120000, now = Date.now}) {
+export function createDotaWatch({isDotaRunning, startBot, log = () => {}, graceMs = 120000, now = Date.now, onStop = () => {}}) {
   let bot = null;
   let lastSeen = -Infinity;
   let warnedUnreadable = false;
@@ -51,6 +51,7 @@ export function createDotaWatch({isDotaRunning, startBot, log = () => {}, graceM
       log('Dota closed. Signing the bot account out until Dota starts again.');
       bot.stop();
       bot = null;
+      onStop();
     }
   }
 

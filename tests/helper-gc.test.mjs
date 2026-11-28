@@ -280,7 +280,7 @@ test('dota watch: if the process list cannot be read, the bot stays available', 
 });
 
 test('autostart: LaunchAgent runs the helper at login, escapes paths and stores no secrets', () => {
-  const plist = launchAgentPlist({nodePath: '/opt/node/bin/node', serverPath: '/Users/me/A&B <x>/helper/server.mjs', workDir: '/Users/me/A&B <x>/helper', logPath: '/Users/me/Library/Logs/CaptainsDraftHelper.log', env: {HELPER_ALLOWED_ORIGINS: 'https://captains-draft-three.vercel.app'}});
+  const plist = launchAgentPlist({program: '/opt/node/bin/node', args: ['/Users/me/A&B <x>/helper/server.mjs'], workDir: '/Users/me/A&B <x>/helper', logPath: '/Users/me/Library/Logs/CaptainsDraftHelper.log', env: {HELPER_ALLOWED_ORIGINS: 'https://captains-draft-three.vercel.app'}});
   assert.match(plist, /<string>\/Users\/me\/A&amp;B &lt;x&gt;\/helper\/server\.mjs<\/string>/);
   assert.match(plist, /<key>HELPER_AUTOSTART<\/key><string>1<\/string>/);
   assert.match(plist, /<key>RunAtLoad<\/key><true\/>/);
@@ -289,10 +289,10 @@ test('autostart: LaunchAgent runs the helper at login, escapes paths and stores 
 });
 
 test('autostart: Windows startup script runs node hidden with quoted paths', () => {
-  const script = windowsStartupScript({nodePath: 'C:\\Program Files\\nodejs\\node.exe', workDir: 'C:\\Users\\Me\\dota scout\\helper', logPath: 'C:\\Users\\Me\\AppData\\Local\\CaptainsDraftHelper\\helper.log'});
+  const script = windowsStartupScript({program: 'C:\\Program Files\\nodejs\\node.exe', args: ['server.mjs'], workDir: 'C:\\Users\\Me\\dota scout\\helper', logPath: 'C:\\Users\\Me\\AppData\\Local\\CaptainsDraftHelper\\helper.log'});
   assert.match(script, /shell\.CurrentDirectory = "C:\\Users\\Me\\dota scout\\helper"/);
   assert.match(script, /shell\.Environment\("PROCESS"\)\("HELPER_AUTOSTART"\) = "1"/);
-  assert.ok(script.includes('shell.Run "cmd /c """"C:\\Program Files\\nodejs\\node.exe"" server.mjs >> ""C:\\Users\\Me\\AppData\\Local\\CaptainsDraftHelper\\helper.log"" 2>&1""", 0, False'));
+  assert.ok(script.includes('shell.Run "cmd /c """"C:\\Program Files\\nodejs\\node.exe"" ""server.mjs"" >> ""C:\\Users\\Me\\AppData\\Local\\CaptainsDraftHelper\\helper.log"" 2>&1""", 0, False'));
   assert.ok(script.includes('\r\n'));
 });
 

@@ -1,11 +1,13 @@
 // One-time sign-in of the separate bot Steam account the helper uses to ask the Dota game
 // coordinator for your lobby. You type the name, password and Steam Guard code here; only Steam's
-// sign-in token is saved, in bot-login-token.txt next to this file. Never use your main account.
+// sign-in token is saved, in the helper data folder (see paths.mjs). Never use your main account.
 import {createInterface} from 'node:readline';
-import {fileURLToPath} from 'node:url';
-import {saveToken} from './gc/bot.mjs';
+import {dataDir, prepareDataDir} from './paths.mjs';
+import {saveBotLogin} from './sign-in.mjs';
 
-const TOKEN_FILE = fileURLToPath(new URL('./bot-login-token.txt', import.meta.url));
+const DIR = dataDir();
+await prepareDataDir({dir: DIR, legacyDir: null, log: message => console.error(message)});
+let accountName = '';
 
 function ask(question, {hidden = false} = {}) {
   return new Promise(resolve => {
@@ -32,10 +34,10 @@ user.on('steamGuard', async (domain, callback, lastCodeWrong) => {
 
 user.on('refreshToken', async token => {
   try {
-    await saveToken(TOKEN_FILE, token);
-    console.log('Bot signed in. Saved its sign-in token to bot-login-token.txt. Start the helper now.');
+    await saveBotLogin({dir: DIR, token, accountName});
+    console.log(`Bot signed in. Saved its sign-in token in ${DIR}. Start the helper now.`);
   } catch {
-    console.error('Could not save bot-login-token.txt.');
+    console.error(`Could not save the sign-in token in ${DIR}.`);
     process.exitCode = 1;
   }
   user.logOff();
@@ -48,6 +50,6 @@ user.on('error', error => {
 });
 
 console.log('Sign in the SEPARATE bot Steam account (not your main account). The password is not stored.');
-const accountName = await ask('Bot account name: ');
+accountName = await ask('Bot account name: ');
 const password = await ask('Bot account password: ', {hidden: true});
 user.logOn({accountName, password});

@@ -6,8 +6,9 @@
 import {execFile} from 'node:child_process';
 import {access, chmod, mkdir, rm, writeFile} from 'node:fs/promises';
 import {homedir} from 'node:os';
-import {dirname, join} from 'node:path';
+import {dirname, join, posix, win32} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {dataDir, dataFile} from './paths.mjs';
 
 export const LABEL = 'com.captainsdraft.helper';
 // Settings from the current environment that the background helper keeps. No secrets:
@@ -16,9 +17,16 @@ const PASSED_ENV = ['HELPER_ALLOWED_ORIGINS', 'DOTA_CONSOLE_LOG', 'STEAM_PATH', 
 
 const xml = value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export function launchAgentPlist({nodePath, serverPath, workDir, logPath, env = {}}) {
+export function launchTarget({sea, execPath, helperDir}) {
+  const path = execPath.includes('\\') ? win32 : posix;
+  if (sea) return {program: execPath, args: [], workDir: path.dirname(execPath)};
+  return {program: execPath, args: [path.join(helperDir, 'server.mjs')], workDir: helperDir};
+}
+
+export function launchAgentPlist({program, args, workDir, logPath, env = {}}) {
   const environment = {...env, HELPER_AUTOSTART: '1'};
   const entries = Object.entries(environment).map(([name, value]) => `      <key>${xml(name)}</key><string>${xml(value)}</string>`).join('\n');
+  const argv = [program, ...args].map(value => `      <string>${xml(value)}</string>`).join('\n');
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -26,8 +34,7 @@ export function launchAgentPlist({nodePath, serverPath, workDir, logPath, env = 
     <key>Label</key><string>${LABEL}</string>
     <key>ProgramArguments</key>
     <array>
-      <string>${xml(nodePath)}</string>
-      <string>${xml(serverPath)}</string>
+${argv}
     </array>
     <key>WorkingDirectory</key><string>${xml(workDir)}</string>
     <key>EnvironmentVariables</key>
@@ -46,12 +53,13 @@ ${entries}
 }
 
 // VBScript in the Startup folder: runs the helper with no window, output appended to a log file.
-export function windowsStartupScript({nodePath, workDir, logPath, env = {}}) {
+export function windowsStartupScript({program, args, workDir, logPath, env = {}}) {
   const vbs = value => `"${String(value).replace(/"/g, '""')}"`;
   const environment = {...env, HELPER_AUTOSTART: '1'};
-  const command = `cmd /c ""${nodePath}" server.mjs >> "${logPath}" 2>&1"`;
+  const argv = [program, ...args].map(value => `"${value}"`).join(' ');
+  const command = `cmd /c "${argv} >> "${logPath}" 2>&1"`;
   return [
-    "' Captain's Draft Board helper: starts at sign-in without a window. Remove with npm run autostart-off.",
+    "' Captain's Draft Board helper: starts at sign-in without a window. Turn it off on the setup page, http://127.0.0.1:8765",
     'Set shell = CreateObject("WScript.Shell")',
     `shell.CurrentDirectory = ${vbs(workDir)}`,
     ...Object.entries(environment).map(([name, value]) => `shell.Environment("PROCESS")(${vbs(name)}) = ${vbs(value)}`),
@@ -59,6 +67,7 @@ export function windowsStartupScript({nodePath, workDir, logPath, env = {}}) {
     '',
   ].join('\r\n');
 }
+
 
 // macOS asks for permission before background programs read these folders, and may silently refuse.
 export function protectedFolder(dir, home = homedir()) {
@@ -81,108 +90,126 @@ function run(command, args) {
 
 const exists = path => access(path).then(() => true, () => false);
 
-function paths() {
-  const helperDir = dirname(fileURLToPath(import.meta.url));
-  if (process.platform === 'darwin') {
-    return {
-      helperDir,
-      entry: join(homedir(), 'Library', 'LaunchAgents', `${LABEL}.plist`),
-      log: join(homedir(), 'Library', 'Logs', 'CaptainsDraftHelper.log'),
-    };
-  }
-  if (process.platform === 'win32') {
-    const appData = process.env.APPDATA || join(homedir(), 'AppData', 'Roaming');
-    const localAppData = process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local');
-    return {
-      helperDir,
-      entry: join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'CaptainsDraftHelper.vbs'),
-      log: join(localAppData, 'CaptainsDraftHelper', 'helper.log'),
-    };
-  }
-  return null;
+// The .desktop Exec line and sh both interpret these characters; refuse them instead of escaping.
+export function unsafeForLinux(value) {
+  return /['"$`%\\\0-\x1f]/.test(String(value));
 }
 
-async function turnOn(where) {
-  if (!(await exists(join(where.helperDir, 'bot-login-token.txt'))) || !(await exists(join(where.helperDir, 'node_modules', 'steam-user')))) {
-    console.error('Set up the bot first, in the helper folder:  npm ci --ignore-scripts  and  npm run bot-login');
-    return 1;
+const shellLine = ({program, args, logPath}) => `${[program, ...args].map(value => `"${value}"`).join(' ')} >> "${logPath}" 2>&1`;
+
+export function linuxDesktopEntry({program, args, logPath}) {
+  return [
+    '[Desktop Entry]',
+    'Type=Application',
+    "Name=Captain's Draft Board helper",
+    `Exec=env HELPER_AUTOSTART=1 sh -c '${shellLine({program, args, logPath})}'`,
+    'NoDisplay=true',
+    'X-GNOME-Autostart-enabled=true',
+    '',
+  ].join('\n');
+}
+
+export function autostartPaths({platform = process.platform, env = process.env, home = homedir(), dir = dataDir()} = {}) {
+  const path = platform === 'win32' ? win32 : posix;
+  const log = path.join(dir, 'helper.log');
+  if (platform === 'darwin') return {entry: path.join(home, 'Library', 'LaunchAgents', `${LABEL}.plist`), log};
+  if (platform === 'win32') return {entry: path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup', 'CaptainsDraftHelper.vbs'), log};
+  return {entry: path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'autostart', 'captains-helper.desktop'), log};
+}
+
+async function isSea() {
+  try { return (await import('node:sea')).isSea(); } catch { return false; }
+}
+
+async function withDefaults(deps = {}) {
+  const dir = deps.dir ?? dataDir();
+  const helperDir = deps.helperDir ?? dirname(fileURLToPath(import.meta.url));
+  return {
+    platform: deps.platform ?? process.platform,
+    env: deps.env ?? process.env,
+    home: deps.home ?? homedir(),
+    dir, helperDir,
+    sea: deps.sea ?? await isSea(),
+    execPath: deps.execPath ?? process.execPath,
+    run: deps.run ?? run,
+    hasToken: deps.hasToken ?? (() => exists(dataFile(dir, 'token'))),
+    hasSteamUser: deps.hasSteamUser ?? (() => exists(join(helperDir, 'node_modules', 'steam-user'))),
+    startNow: deps.startNow ?? true,
+    // Inside the launchd job itself (the setup page runs in the helper): never boot the job out from under it.
+    inLaunchdJob: deps.inLaunchdJob ?? (deps.env ?? process.env).HELPER_AUTOSTART === '1',
+  };
+}
+
+export async function autostartState(deps) {
+  const d = await withDefaults(deps);
+  return {supported: true, on: await exists(autostartPaths(d).entry), untested: d.platform === 'linux'};
+}
+
+export async function setAutostart(on, deps) {
+  const d = await withDefaults(deps);
+  const where = autostartPaths(d);
+  if (!on) {
+    await rm(where.entry, {force: true});
+    if (d.platform === 'darwin') {
+      if (d.inLaunchdJob) return {ok: true, message: 'The helper no longer starts at login. The running helper stops at your next log-out.'};
+      await d.run('launchctl', ['bootout', `gui/${process.getuid()}/${LABEL}`]);
+    }
+    return {ok: true, message: d.platform === 'win32'
+      ? 'The helper no longer starts at login. A helper that is already running stops at your next sign-out.'
+      : 'The helper no longer starts at login.'};
   }
-  const env = Object.fromEntries(PASSED_ENV.filter(name => process.env[name]).map(name => [name, process.env[name]]));
-  if (Object.values(env).some(value => /[\0-\x1f]/.test(value))) {
-    console.error(`Remove line breaks and control characters from these settings first: ${PASSED_ENV.join(', ')}.`);
-    return 1;
-  }
-  if (process.platform === 'win32' && [process.execPath, where.helperDir, where.log, ...Object.values(env)].some(unsafeForWindows)) {
-    console.error('Autostart cannot use a folder or setting that contains %, quotes or line breaks. Move the repository to a simpler path.');
-    return 1;
-  }
+  if (!(await d.hasToken())) return {ok: false, message: 'Sign the bot in first.'};
+  if (!d.sea && !(await d.hasSteamUser())) return {ok: false, message: 'Install the helper dependency first: npm ci --ignore-scripts in the helper folder.'};
+  const target = launchTarget(d);
+  const env = Object.fromEntries(PASSED_ENV.filter(name => d.env[name]).map(name => [name, d.env[name]]));
+  if (Object.values(env).some(value => /[\0-\x1f]/.test(value))) return {ok: false, message: `Remove line breaks and control characters from these settings first: ${PASSED_ENV.join(', ')}.`};
+  const values = [target.program, ...target.args, target.workDir, where.log, ...Object.values(env)];
+  if (d.platform === 'win32' && values.some(unsafeForWindows)) return {ok: false, message: 'Autostart cannot use a folder or setting that contains %, quotes or line breaks. Move the helper to a simpler folder.'};
+  if (d.platform === 'linux' && values.some(unsafeForLinux)) return {ok: false, message: 'Autostart cannot use a folder that contains quotes, $, %, backslashes or line breaks. Move the helper to a simpler folder.'};
   await mkdir(dirname(where.entry), {recursive: true});
   await mkdir(dirname(where.log), {recursive: true});
-  // Start a fresh, private log (it lists lobby and match details).
+  // A fresh, private log (it lists lobby and match details).
   await writeFile(where.log, '', {mode: 0o600});
   await chmod(where.log, 0o600);
-  if (process.platform === 'darwin') {
-    const folder = protectedFolder(where.helperDir);
-    if (folder) {
-      console.log(`Note: the helper is inside ${folder}. macOS may block background programs from reading it.`);
-      console.log('If the helper does not start, move the repository elsewhere (for example ~/dota-scout) and run npm run autostart-on again.');
+  if (d.platform === 'darwin') {
+    const folder = protectedFolder(target.workDir, d.home);
+    await writeFile(where.entry, launchAgentPlist({...target, logPath: where.log, env}), {mode: 0o600});
+    // Inside the launchd job the job is already loaded; bootout would stop this very process.
+    if (!d.inLaunchdJob) {
+      const domain = `gui/${process.getuid()}`;
+      await d.run('launchctl', ['bootout', `${domain}/${LABEL}`]);
+      // With RunAtLoad this also starts a copy; if a helper already owns the port, that copy exits quietly.
+      const loaded = await d.run('launchctl', ['bootstrap', domain, where.entry]);
+      if (!loaded.ok) return {ok: false, message: `macOS did not accept the autostart entry: ${loaded.stderr.trim() || 'launchctl failed'}`};
     }
-    await writeFile(where.entry, launchAgentPlist({nodePath: process.execPath, serverPath: join(where.helperDir, 'server.mjs'), workDir: where.helperDir, logPath: where.log, env}), {mode: 0o600});
-    const domain = `gui/${process.getuid()}`;
-    await run('launchctl', ['bootout', `${domain}/${LABEL}`]);
-    const loaded = await run('launchctl', ['bootstrap', domain, where.entry]);
-    if (!loaded.ok) {
-      console.error(`macOS did not start the helper: ${loaded.stderr.trim() || 'launchctl failed'}`);
-      return 1;
-    }
-    await new Promise(resolve => setTimeout(resolve, 3000));
-    const info = await run('launchctl', ['print', `${domain}/${LABEL}`]);
-    if (!/state = running/.test(info.stdout)) {
-      console.error(`The helper stopped right after starting (last exit code ${lastExit(info.stdout) ?? 'unknown'}). Read the log: ${where.log}`);
-      return 1;
-    }
-  } else {
-    await writeFile(where.entry, windowsStartupScript({nodePath: process.execPath, workDir: where.helperDir, logPath: where.log, env}));
-    await run('wscript.exe', [where.entry]);
+    return {ok: true, message: folder
+      ? `The helper now starts when you log in. It is inside ${folder}, which macOS may block for background programs; move it to ~/.captains-helper if it does not start.`
+      : 'The helper now starts when you log in.'};
   }
-  console.log('The helper now starts when you log in and runs in the background.');
-  console.log('The bot account signs in only while Dota is running.');
-  console.log(`Log: ${where.log}`);
-  console.log('After updating Node.js or moving the repository, run npm run autostart-on again.');
-  return 0;
-}
-
-async function turnOff(where) {
-  if (process.platform === 'darwin') await run('launchctl', ['bootout', `gui/${process.getuid()}/${LABEL}`]);
-  await rm(where.entry, {force: true});
-  console.log('The helper no longer starts at login.');
-  if (process.platform === 'win32') console.log('A helper that is already running stops at your next sign-out (or end "Node.js" in Task Manager).');
-  return 0;
-}
-
-async function status(where) {
-  const on = await exists(where.entry);
-  let running = '';
-  if (on && process.platform === 'darwin') {
-    const info = await run('launchctl', ['print', `gui/${process.getuid()}/${LABEL}`]);
-    running = /state = running/.test(info.stdout) ? ' and running' : ` but not running right now (last exit code ${lastExit(info.stdout) ?? 'unknown'})`;
+  if (d.platform === 'win32') {
+    await writeFile(where.entry, windowsStartupScript({...target, logPath: where.log, env}));
+    if (d.startNow) await d.run('wscript.exe', [where.entry]);
+    return {ok: true, message: 'The helper now starts when you sign in to Windows.'};
   }
-  console.log(on ? `Autostart is on${running}. Log: ${where.log}` : 'Autostart is off.');
-  return 0;
+  await writeFile(where.entry, linuxDesktopEntry({...target, logPath: where.log}));
+  if (d.startNow) await d.run('sh', ['-c', `HELPER_AUTOSTART=1 nohup ${shellLine({...target, logPath: where.log})} &`]);
+  return {ok: true, message: 'The helper now starts when you log in to your desktop. Linux support is untested.'};
 }
 
 async function main() {
-  const where = paths();
-  if (!where) {
-    console.error('Autostart is available on macOS and Windows. On Linux, start ./helper/start.sh from your desktop session.');
+  const action = process.argv[2];
+  if (action === 'status') {
+    const state = await autostartState();
+    console.log(`Autostart is ${state.on ? 'on' : 'off'}. Log: ${autostartPaths().log}`);
+    return 0;
+  }
+  if (action !== 'on' && action !== 'off') {
+    console.error('Usage: node autostart.mjs on|off|status');
     return 1;
   }
-  const action = process.argv[2];
-  if (action === 'on') return turnOn(where);
-  if (action === 'off') return turnOff(where);
-  if (action === 'status') return status(where);
-  console.error('Usage: node autostart.mjs on|off|status');
-  return 1;
+  const result = await setAutostart(action === 'on');
+  (result.ok ? console.log : console.error)(result.message);
+  return result.ok ? 0 : 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = await main();
