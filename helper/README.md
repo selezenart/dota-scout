@@ -104,3 +104,10 @@ The helper's `/setup/*` actions accept only the local setup page: an exact local
 - The lineup is available once you are connected to the game server (start of picks), not while the match is being accepted.
 - The console-log line and the coordinator message fields were checked against the macOS Dota client in November 2026; a Dota update can change them.
 - Players whose profile hides their account appear without an id; the board then asks you to enter the lineup manually.
+
+## Releasing the helper
+
+1. Raise the version in `helper/package.json` and `helper/version.mjs` together (a test checks they match) and merge to `main`.
+2. Tag the merge commit `helper-vX.Y.Z` (or `helper-vX.Y.Z-rc.N` to try a pre-release) and push the tag.
+3. The "Helper release" workflow tests, builds and smoke-runs all four files and creates a **draft** release with `SHA256SUMS`. Open it, check it, publish it. Never publish anything else as a GitHub Release: the helper's update check reads the latest release.
+4. Local build (optional): `npm run build:helper-page && npm run build:helper-exe` with an official Node 24 from nodejs.org (Homebrew's node is refused), then `node helper/build/smoke.mjs helper/build/out/<file>`.
