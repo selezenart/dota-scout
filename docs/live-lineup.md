@@ -81,6 +81,26 @@ The helper then starts in the background whenever you log in to your computer (n
 
 To stop: click **Stop live detection** on the board. Without autostart, close the helper window (or press Ctrl+C) when you are done playing.
 
+## Is the helper running? Start or stop it
+
+**Check.** Open <http://127.0.0.1:8765> in a browser on the Dota computer. If the page says **Captain's Draft Board helper is running**, it is running. If the page does not load, the helper is not running. With autostart, `npm run autostart-status` in the `helper` folder also tells you:
+
+- `Autostart is on and running.` — running in the background.
+- `Autostart is on but not running right now (last exit code …)` — it stopped; read the log file (see step 4 above).
+- `Autostart is off.` — only a helper you started yourself can be running.
+
+**Turn it on** if it is not running:
+
+- **Without autostart:** start it as in [Every time you play](#every-time-you-play), step 1, and keep the window open.
+- **With autostart:** in the `helper` folder run `npm run autostart-on`. This starts it now and at every login.
+
+**Turn it off:**
+
+- **Started in a window:** close the window, or press Ctrl+C in it.
+- **Autostart:** in the `helper` folder run `npm run autostart-off`. This stops it and keeps it from starting at login. On Windows, a helper that is already running stops at your next sign-out; to stop it right away, end **Node.js JavaScript Runtime** in Task Manager.
+
+Check again at <http://127.0.0.1:8765>: the page should no longer load.
+
 ## Troubleshooting
 
 | What you see | What to do |
