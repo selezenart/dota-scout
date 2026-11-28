@@ -29,7 +29,7 @@ const HOST = '127.0.0.1';
 const PORT = 8765; // the board links here as LOCAL_HELPER_ORIGIN in web/constants.js
 const LOG_TAIL_BYTES = 4 * 1024 * 1024;
 const STATUS_PAGE = `<!doctype html><meta charset="utf-8"><title>Captain's Draft Board helper</title>
-<body style="font:16px system-ui;max-width:40rem;margin:2rem auto;padding:0 1rem">
+<body>
 <h1>Captain's Draft Board helper is running</h1>
 <p>Keep the helper window open while you play. On the board, choose Setup → Enemy scouting → Detect live lineup.</p>
 <p><a href="/live-roster">Current live roster status</a></p></body>`;
@@ -81,6 +81,9 @@ export function createHelperServer({readConsoleLog, getLocalAccountId, fetchReal
     if (path.startsWith('/assets/')) {
       const own = server.address()?.port;
       if (request.headers.origin !== undefined && ![`http://127.0.0.1:${own}`, `http://localhost:${own}`].includes(request.headers.origin)) return send(403, {'Content-Type': 'text/plain'}, 'Origin not allowed');
+      // A cross-site <script src>/<link> without crossorigin sends no Origin; Sec-Fetch-Site still names it.
+      const site = request.headers['sec-fetch-site'];
+      if (request.headers.origin === undefined && site && !['none', 'same-origin'].includes(site)) return send(403, {'Content-Type': 'text/plain'}, 'Origin not allowed');
       if (request.method !== 'GET') return send(405, {Allow: 'GET'});
       const asset = assets?.get(path);
       if (!asset) return send(404, {'Content-Type': 'text/plain'}, 'Not found');

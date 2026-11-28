@@ -16,22 +16,22 @@ const TYPES = {
 };
 const HEX64 = /^[0-9a-f]{64}$/;
 
+// Never throws: a broken build (unreadable file, directory named like a script) must not stop the helper.
 export async function loadSetupAssets(distDir) {
-  let html;
   try {
-    html = await readFile(join(distDir, 'index.html'), 'utf8');
+    const html = await readFile(join(distDir, 'index.html'), 'utf8');
+    if (!html.includes(PAGE_MARK)) return null;
+    const assets = new Map();
+    const entries = await readdir(join(distDir, 'assets'), {withFileTypes: true}).catch(() => []);
+    for (const entry of entries) {
+      const type = TYPES[extname(entry.name)];
+      if (!entry.isFile() || !type || !/^[\w.-]+$/.test(entry.name)) continue;
+      assets.set(`/assets/${entry.name}`, {type, body: await readFile(join(distDir, 'assets', entry.name))});
+    }
+    return {html, assets};
   } catch {
     return null;
   }
-  if (!html.includes(PAGE_MARK)) return null;
-  const assets = new Map();
-  const names = await readdir(join(distDir, 'assets')).catch(() => []);
-  for (const name of names) {
-    const type = TYPES[extname(name)];
-    if (!type || !/^[\w.-]+$/.test(name)) continue;
-    assets.set(`/assets/${name}`, {type, body: await readFile(join(distDir, 'assets', name))});
-  }
-  return {html, assets};
 }
 
 export function pageWithToken(html, token) {

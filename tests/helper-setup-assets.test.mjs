@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
+import {mkdtemp, mkdir, writeFile, rm, chmod} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {PAGE_MARK, PAGE_CSP, loadSetupAssets, pageWithToken, fallbackPage} from '../helper/setup-assets.mjs';
@@ -95,6 +95,40 @@ test('server: assets refuse other sites, other methods, unknown and traversal pa
     assert.equal((await call({port, path: '/assets/notes.txt'})).status, 404);
     assert.equal((await call({port, path: '/assets/%2e%2e/index.html'})).status, 404);
     assert.equal((await call({port, path: '/assets/app-1.js', headers: {Host: `evil.example:${port}`}})).status, 421);
+  });
+});
+
+test('setup assets: a directory named like a script is skipped, loading never throws', async () => {
+  const dir = await fakeDist();
+  await mkdir(join(dir, 'assets', 'bad.js'));
+  const loaded = await loadSetupAssets(dir);
+  assert.deepEqual([...loaded.assets.keys()].sort(), ['/assets/app-1.css', '/assets/app-1.js', '/assets/inter-1.woff2']);
+});
+
+test('setup assets: an unreadable asset never makes loading throw', {skip: process.platform === 'win32' || process.getuid?.() === 0}, async () => {
+  const dir = await fakeDist();
+  await chmod(join(dir, 'assets', 'app-1.js'), 0o000);
+  const loaded = await loadSetupAssets(dir);
+  assert.ok(loaded === null || !loaded.assets.has('/assets/app-1.js'));
+});
+
+test('server: assets without Origin refuse cross-site and same-site fetches', async () => {
+  const loaded = await loadSetupAssets(await fakeDist());
+  await withServer({assets: loaded.assets}, async ({port}) => {
+    const get = headers => call({port, path: '/assets/app-1.js', headers}).then(r => r.status);
+    assert.equal(await get({'Sec-Fetch-Site': 'cross-site'}), 403);
+    assert.equal(await get({'Sec-Fetch-Site': 'same-site'}), 403);
+    assert.equal(await get({'Sec-Fetch-Site': 'same-origin'}), 200);
+    assert.equal(await get({'Sec-Fetch-Site': 'none'}), 200);
+    assert.equal(await get({}), 200);
+  });
+});
+
+test('server: the default status page has no inline style', async () => {
+  await withServer({}, async ({port}) => {
+    const page = await call({port, path: '/'});
+    assert.equal(page.status, 200);
+    assert.ok(!/style=/i.test(page.body));
   });
 });
 
