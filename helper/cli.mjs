@@ -28,6 +28,8 @@ function postLocal(options, body) {
   });
 }
 
+const NOT_RUNNING = 'The helper is not running.';
+
 export async function stopRunning({dir, port, request = postLocal}) {
   const token = (await readFile(dataFile(dir, 'setupToken'), 'utf8').catch(() => '')).trim();
   try {
@@ -38,22 +40,29 @@ export async function stopRunning({dir, port, request = postLocal}) {
       ? {stopped: true, message: 'The helper was stopped.'}
       : {stopped: false, message: 'A helper is running but did not accept the stop request. Close its window, or end it in your task manager.'};
   } catch (error) {
-    return {stopped: false, message: error?.code === 'ECONNREFUSED' ? 'The helper is not running.' : 'Could not reach the helper.'};
+    return {stopped: false, message: error?.code === 'ECONNREFUSED' ? NOT_RUNNING : 'Could not reach the helper.'};
   }
 }
 
 export function spawnDetached(command, args) {
   // cmd.exe parses its own command line; Node's argument quoting would break the quoted path.
-  spawn(command, args, {detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: command === 'cmd.exe'}).unref();
+  const child = spawn(command, args, {detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: command === 'cmd.exe'});
+  // A missing command (no xdg-open on a headless Linux) arrives as an async 'error'; it must not crash the helper.
+  child.on('error', () => {});
+  child.unref();
 }
 
 export async function uninstall({dir, port, sea, execPath, platform = process.platform, setAutostart, request, unlink = removeFile, spawnDetached: detach = spawnDetached}) {
   const lines = [];
-  lines.push((await stopRunning({dir, port, request})).message);
+  const stop = await stopRunning({dir, port, request});
+  lines.push(stop.message);
+  const stillRunning = !stop.stopped && stop.message !== NOT_RUNNING;
   lines.push((await setAutostart(false)).message);
   for (const name of ['token', 'account', 'setupToken']) await rm(dataFile(dir, name), {force: true});
   lines.push('Removed the bot sign-in from this computer.');
-  if (sea) {
+  if (sea && stillRunning) {
+    lines.push('The helper is still running, so its program was not removed. Close it, then run --uninstall again.');
+  } else if (sea) {
     if (platform === 'win32') {
       // A running .exe cannot delete itself; a hidden cmd removes it once this process has exited.
       detach('cmd.exe', ['/d', '/c', `ping -n 3 127.0.0.1 >nul & del /f /q "${execPath}"`]);

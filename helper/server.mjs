@@ -226,7 +226,13 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  const port = Number(process.env.HELPER_PORT || PORT);
+  const rawPort = process.env.HELPER_PORT;
+  const port = rawPort ? Number(rawPort) : PORT;
+  if (rawPort && !(/^\d+$/.test(rawPort) && port >= 1 && port <= 65535)) {
+    console.error('HELPER_PORT must be a number from 1 to 65535.');
+    process.exitCode = 1;
+    return;
+  }
   const dir = dataDir();
   const sea = await isSea();
   const helperDir = dirname(fileURLToPath(import.meta.url));
@@ -305,7 +311,10 @@ async function main() {
   });
   server.listen(port, HOST, async () => {
     // Only now that this helper owns the port: write the page token and let the bot sign in.
-    const setupToken = await writeSetupToken(dir).catch(() => randomBytes(32).toString('hex'));
+    const setupToken = await writeSetupToken(dir).catch(() => {
+      log('Could not save the setup token; --stop will not reach this helper.');
+      return randomBytes(32).toString('hex');
+    });
     server.setSetup({
       page: placeholderPage(setupToken),
       setupApi: createSetupApi({

@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import {spawn} from 'node:child_process';
 import http from 'node:http';
 import net from 'node:net';
-import {parseCommand, stopRunning, uninstall, writeSetupToken, installKind, openBrowser} from '../helper/cli.mjs';
+import {parseCommand, stopRunning, uninstall, writeSetupToken, installKind, openBrowser, spawnDetached} from '../helper/cli.mjs';
 import {FILES} from '../helper/paths.mjs';
 import {VERSION} from '../helper/version.mjs';
 
@@ -146,4 +146,32 @@ test('server: runs without a bot, serves /status, and --stop ends it', async () 
   await new Promise(r => stop.on('exit', r));
   assert.match(stopOut, /The helper was stopped/);
   assert.equal(await new Promise(r => child.on('exit', r)), 0);
+});
+
+test('cli: a missing opener command does not crash the process', async () => {
+  spawnDetached('captains-no-such-command-xyz', []);
+  await new Promise(r => setTimeout(r, 300));
+});
+
+test('cli: --uninstall keeps the program while a helper still runs', async () => {
+  const dir = await tempDir();
+  await writeFile(join(dir, FILES.token), 'x');
+  for (const platform of ['darwin', 'win32']) {
+    const calls = [];
+    const lines = await uninstall({dir, port: 8765, sea: true, execPath: '/Users/a/.captains-helper/captains-helper', platform,
+      setAutostart: async on => { calls.push(['autostart', on]); return {ok: true, message: 'off'}; },
+      request: async () => ({status: 403}), unlink: async () => calls.push(['unlink']), spawnDetached: () => calls.push(['spawn'])});
+    assert.deepEqual(calls, [['autostart', false]]);
+    assert.ok(lines.includes('The helper is still running, so its program was not removed. Close it, then run --uninstall again.'));
+  }
+  await assert.rejects(access(join(dir, FILES.token)));
+});
+
+test('server: a bad HELPER_PORT is refused before listening', async () => {
+  const dir = await tempDir();
+  const child = spawn(process.execPath, ['helper/server.mjs'], {cwd: REPO, env: {...process.env, CAPTAINS_HELPER_DATA: dir, HELPER_PORT: 'abc', HELPER_NO_BROWSER: '1', HELPER_NO_UPDATE_CHECK: '1', HELPER_AUTOSTART: ''}});
+  let err = '';
+  child.stderr.on('data', c => err += c);
+  assert.equal(await new Promise(r => child.on('exit', r)), 1);
+  assert.match(err, /HELPER_PORT must be a number from 1 to 65535\./);
 });
