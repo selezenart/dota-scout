@@ -223,7 +223,7 @@ export function steamFetcher(key, fetchImpl = fetch) {
   };
 }
 
-async function main() {
+export async function main() {
   const command = parseCommand(process.argv.slice(2));
   if (command === 'version') { console.log(VERSION); return; }
   if (command === 'help') { console.log('Usage: captains-helper [--setup | --version | --stop | --uninstall]'); return; }
@@ -367,4 +367,10 @@ async function main() {
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+// Run when started as a script (node server.mjs). Inside the single-file build, sea-entry.mjs starts it instead.
+if (!globalThis.__CAPTAINS_HELPER_BUNDLE__ && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(() => {
+    console.error('The helper could not start.');
+    process.exitCode = 1;
+  });
+}
