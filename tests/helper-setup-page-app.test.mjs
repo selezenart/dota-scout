@@ -36,7 +36,7 @@ test('app: renders state, then polls on the timer', async () => {
   startSetupPage(doc, {state: async () => { calls++; return STATE; }, post: async () => ({})}, timers);
   await tick();
   assert.equal(calls, 1);
-  assert.match(doc.getElementById('checklist').textContent, /Not set up/);
+  assert.match(doc.getElementById('checklist').textContent, /Dota console log: Found/);
   assert.ok(doc.querySelector('#sign-in input[type="password"]'));
   timers.timers.shift()();
   await tick();
@@ -100,7 +100,7 @@ test('app: a display error is reported, polling carries on and the next tick ren
   timers.timers.shift()();
   await tick();
   assert.equal(doc.getElementById('setup-message').textContent, '');
-  assert.match(doc.getElementById('checklist').textContent, /Not set up/);
+  assert.match(doc.getElementById('checklist').textContent, /Dota console log: Found/);
 });
 
 test('app: an action finishing during a poll gets one more state request after it', async () => {

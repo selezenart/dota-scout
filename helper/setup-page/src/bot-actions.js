@@ -1,6 +1,31 @@
 // helper/setup-page/src/bot-actions.js
-// Check now and Sign out for the bot account.
+// Check now and Sign out for the bot account, and the bot's name with its sign-in state.
+import {botSummary} from './format.js';
 const NO_CHECK = new Set(['not-set-up', 'missing-dependency']);
+
+// The bot's name in plain text, then one quiet line: a problem if there is one, else when the sign-in runs out.
+export function renderBotSummary(slot, bot, now = Date.now()) {
+  const doc = slot.ownerDocument;
+  if (!bot || bot.state === 'not-set-up') { slot.replaceChildren(); return; }
+  const summary = botSummary(bot, now);
+  const nodes = [];
+  if (bot.accountName) {
+    const name = doc.createElement('p');
+    name.className = 'helper-bot-name';
+    name.textContent = String(bot.accountName);
+    nodes.push(name);
+  }
+  const problem = summary.tone === 'bad' || summary.tone === 'warn';
+  const line = problem ? [summary.text, summary.detail].filter(Boolean).join('. ') : summary.detail;
+  if (line) {
+    const small = doc.createElement('p');
+    small.className = 'helper-bot-detail';
+    small.dataset.tone = summary.tone;
+    small.textContent = line;
+    nodes.push(small);
+  }
+  slot.replaceChildren(...nodes);
+}
 
 export function createBotActions(doc, {checkNow, signOut}) {
   const element = doc.createElement('div');
@@ -54,5 +79,10 @@ export function createBotActions(doc, {checkNow, signOut}) {
 
   element.append(check, out, confirm, yes, cancel, status);
   refresh();
-  return {element, update(bot) { state = bot?.state ?? 'not-set-up'; refresh(); }};
+  return {element, update(bot) {
+    const next = bot?.state ?? 'not-set-up';
+    if (state === 'not-set-up' && next !== 'not-set-up') status.textContent = ''; // a new sign-in: the sign-out note is done
+    state = next;
+    refresh();
+  }};
 }
