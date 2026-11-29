@@ -49,6 +49,9 @@
 !web/apple-touch-icon.png
 !web/privacy.html
 !web/terms.html
+!web/public
+!web/public/install.sh
+!web/public/install.ps1
 !web/legal.css
 !api
 !api/config.js

@@ -2,6 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readdir, readFile} from 'node:fs/promises';
 
+test('the helper install scripts are re-included in the Vercel upload allowlist', async () => {
+  const allowed = new Set((await readFile('.vercelignore', 'utf8')).split('\n').map(line => line.trim()));
+  for (const rule of ['!web/public', '!web/public/install.sh', '!web/public/install.ps1']) assert(allowed.has(rule), rule);
+});
+
+test('the build safety check accepts exactly the two install scripts at the site root', async () => {
+  const source = await readFile('scripts/safety.mjs', 'utf8');
+  const dist = new RegExp(source.match(/assert\(\/(\^dist[^\n]*?)\/\.test\(path\)/)[1]);
+  assert(dist.test('dist/install.sh'));
+  assert(dist.test('dist/install.ps1'));
+  assert(!dist.test('dist/other.sh'));
+  assert(!dist.test('dist/sub/install.sh'));
+  assert(dist.test('dist/index.html'));
+});
+
+test('vite serves web/public from the site root', async () => {
+  assert.match(await readFile('vite.config.js', 'utf8'), /publicDir:'public'/);
+});
+
 test('every web runtime file is included in the Vercel upload allowlist', async () => {
   const allowed = new Set((await readFile('.vercelignore', 'utf8')).split('\n').map(line => line.trim()));
   const files = (await readdir('web', {withFileTypes: true}))
