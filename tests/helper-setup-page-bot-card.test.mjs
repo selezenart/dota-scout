@@ -42,6 +42,10 @@ test('bot summary: problems are spelled out; nothing shown before sign-in', () =
   assert.match(slot.textContent, /playing on another device/);
   renderBotSummary(slot, {...BOT, tokenExpiresAt: '2026-12-01T00:00:00Z'}, NOW);
   assert.match(slot.textContent, /Sign-in expires on 1 Dec 2026/);
+  renderBotSummary(slot, {...BOT, state: 'ready'}, NOW);
+  assert.match(slot.textContent, /Ready · Sign-in valid until 27 Jun 2027\./);
+  renderBotSummary(slot, {...BOT, state: 'reconnecting'}, NOW);
+  assert.match(slot.textContent, /Reconnecting…/);
   renderBotSummary(slot, {state: 'not-set-up', accountName: null}, NOW);
   assert.equal(slot.textContent, '');
 });
@@ -67,6 +71,19 @@ test('bot actions: the sign-out note goes away once a bot is signed in again', a
   assert.match(actions.element.textContent, /Deauthorize/, 'polls alone keep it');
   actions.update({state: 'waiting-for-dota'});
   assert.doesNotMatch(actions.element.textContent, /Deauthorize/);
+});
+
+test('bot actions: a failed check note goes away once a refused bot signs in again', async () => {
+  const d = doc();
+  const actions = createBotActions(d, {checkNow: async () => ({ok: false, reason: 'Expired'}), signOut: async () => {}});
+  actions.update({state: 'rejected'});
+  [...actions.element.querySelectorAll('button')].find(b => b.textContent === 'Check now').click();
+  await tick();
+  assert.match(actions.element.textContent, /Check failed: Expired/);
+  actions.update({state: 'rejected'});
+  assert.match(actions.element.textContent, /Check failed: Expired/);
+  actions.update({state: 'waiting-for-dota'});
+  assert.doesNotMatch(actions.element.textContent, /Check failed/);
 });
 
 test('page: the Bot account panel shows the name from the helper state', async () => {

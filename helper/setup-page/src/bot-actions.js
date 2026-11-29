@@ -2,6 +2,7 @@
 // Check now and Sign out for the bot account, and the bot's name with its sign-in state.
 import {botSummary} from './format.js';
 const NO_CHECK = new Set(['not-set-up', 'missing-dependency']);
+const NEEDS_SIGN_IN = new Set(['not-set-up', 'rejected']);
 
 // The bot's name in plain text, then one quiet line: a problem if there is one, else when the sign-in runs out.
 export function renderBotSummary(slot, bot, now = Date.now()) {
@@ -15,8 +16,9 @@ export function renderBotSummary(slot, bot, now = Date.now()) {
     name.textContent = String(bot.accountName);
     nodes.push(name);
   }
-  const problem = summary.tone === 'bad' || summary.tone === 'warn';
-  const line = problem ? [summary.text, summary.detail].filter(Boolean).join('. ') : summary.detail;
+  // "Signed out, waiting for Dota" read as broken; every other state is worth naming.
+  const parts = bot.state === 'waiting-for-dota' ? [summary.detail] : [summary.text, summary.detail];
+  const line = parts.filter(Boolean).join(' · ');
   if (line) {
     const small = doc.createElement('p');
     small.className = 'helper-bot-detail';
@@ -81,7 +83,8 @@ export function createBotActions(doc, {checkNow, signOut}) {
   refresh();
   return {element, update(bot) {
     const next = bot?.state ?? 'not-set-up';
-    if (state === 'not-set-up' && next !== 'not-set-up') status.textContent = ''; // a new sign-in: the sign-out note is done
+    // A new sign-in after sign-out or a refused token: the old note no longer applies.
+    if (NEEDS_SIGN_IN.has(state) && !NEEDS_SIGN_IN.has(next)) status.textContent = '';
     state = next;
     refresh();
   }};
