@@ -11,7 +11,7 @@ main() {
   DEFAULT_BASE="https://github.com/selezenart/dota-scout/releases/latest/download"
   BASE="${CAPTAINS_HELPER_BASE_URL:-$DEFAULT_BASE}"
   BASE="${BASE%/}"
-  PORT="${HELPER_PORT:-${CAPTAINS_HELPER_PORT:-8765}}"
+  PORT="${HELPER_PORT:-8765}"
   DIR="$HOME/.captains-helper"
   EXE="$DIR/captains-helper"
 

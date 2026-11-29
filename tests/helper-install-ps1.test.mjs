@@ -72,7 +72,7 @@ test('install.ps1 keeps the relaxed error preference scoped to the --stop call',
 test('install.ps1 waits for /status to stop before the move and to answer after start', () => {
   const s = read();
   assert.match(s, /\$env:HELPER_PORT/);
-  assert.match(s, /CAPTAINS_HELPER_PORT/);
+  assert.doesNotMatch(s, /CAPTAINS_HELPER_PORT/);
   assert.match(s, /\^\\d\+\$/);
   assert.match(s, /\/status/);
   assert.match(s, /-TimeoutSec 1/);
@@ -97,7 +97,7 @@ test('install.ps1 never evaluates downloaded content', () => {
 
 const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '1']).status === 0;
 test('install.ps1 refuses a hostile base URL when run for real', { skip: !hasPwsh && 'pwsh not installed' }, () => {
-  const r = spawnSync('pwsh', ['-NoProfile', '-File', fileURLToPath(file)], {
+  const r = spawnSync('pwsh', ['-NoProfile', '-Command', `& '${fileURLToPath(file)}'; exit $LASTEXITCODE`], {
     env: { ...process.env, CAPTAINS_HELPER_BASE_URL: 'file:///etc' }, encoding: 'utf8',
   });
   assert.notEqual(r.status, 0);

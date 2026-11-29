@@ -89,7 +89,7 @@ function fakeScript(label) {
   return `#!/bin/sh
 echo "${label} $*" >> "$HOME/calls.log"
 case "$1" in
-  --setup) if [ -z "\${FAKE_NO_LISTEN:-}" ]; then "${process.execPath}" "${SERVER_JS}" "\${HELPER_PORT:-\$CAPTAINS_HELPER_PORT}" ${label} </dev/null >/dev/null 2>&1 & echo $! > "$HOME/${label}.pid"; fi ;;
+  --setup) if [ -z "\${FAKE_NO_LISTEN:-}" ]; then "${process.execPath}" "${SERVER_JS}" "\$HELPER_PORT" ${label} </dev/null >/dev/null 2>&1 & echo $! > "$HOME/${label}.pid"; fi ;;
   --stop) if [ -f "$HOME/${label}.pid" ]; then ( sleep 0.4; kill "$(cat "$HOME/${label}.pid")" 2>/dev/null ) </dev/null >/dev/null 2>&1 & fi ;;
 esac
 exit 0
@@ -156,15 +156,6 @@ test('a helper that does not start is reported', { skip }, async () => {
   const r = await run(home, url, { HELPER_PORT: String(port), FAKE_NO_LISTEN: '1' });
   assert.notEqual(r.status, 0);
   assert.match(r.stdout + r.stderr, /did not start/);
-});
-
-test('the older CAPTAINS_HELPER_PORT still works', { skip }, async () => {
-  const { url } = await setup();
-  const home = tmp('ch-home-');
-  const port = await freePort();
-  const r = await run(home, url, { CAPTAINS_HELPER_PORT: String(port) });
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(readFileSync(join(home, 'calls.log'), 'utf8'), /--setup/);
 });
 
 test('a bad HELPER_PORT is refused', { skip }, async () => {
