@@ -59,7 +59,27 @@ test('install.ps1 enables TLS 1.2, retries the move, and wraps downloads and sta
   assert.match(s, /The helper is still running\. Close it and run the installer again\./);
   assert.match(s, /could not download/);
   assert.match(s, /but it could not be started: /);
-  assert.match(s, /try \{ \$ErrorActionPreference = 'Continue'; & \$exe --stop \*> \$null \} catch \{\}/);
+  assert.match(s, /& \{ \$ErrorActionPreference = 'Continue'; & \$exe --stop \*> \$null \} 2>\$null/);
+});
+
+test('install.ps1 keeps the relaxed error preference scoped to the --stop call', () => {
+  const s = read();
+  assert.equal(s.match(/\$ErrorActionPreference = 'Continue'/g).length, 1);
+  assert.match(s, /Move-Item -Force -ErrorAction Stop/);
+  assert.match(s, /Copy-Item -Force -ErrorAction Stop/);
+});
+
+test('install.ps1 waits for /status to stop before the move and to answer after start', () => {
+  const s = read();
+  assert.match(s, /CAPTAINS_HELPER_PORT/);
+  assert.match(s, /\^\\d\+\$/);
+  assert.match(s, /\/status/);
+  assert.match(s, /-TimeoutSec 1/);
+  assert.match(s, /but the helper did not start\. Start it with: \$exe --setup/);
+  assert.match(s, /Remove-Item -Force -ErrorAction SilentlyContinue \$new/);
+  const stop = s.indexOf('--stop');
+  assert.ok(s.indexOf('Wait-Status $false') > stop && s.indexOf('Wait-Status $false') < s.indexOf('Move-Item'));
+  assert.ok(s.indexOf('Wait-Status $true') > s.indexOf('Start-Process'));
 });
 
 test('install.ps1 verifies the checksum before touching the install folder', () => {
