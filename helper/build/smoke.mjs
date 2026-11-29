@@ -19,23 +19,29 @@ const prefix = runner.length ? [...runner.slice(1), exe] : [];
 
 const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const {port} = s.address(); s.close(() => r(port)); }); });
 const get = (port, path, headers = {}) => new Promise((resolve, reject) => {
-  http.get({host: '127.0.0.1', port, path, headers: {Host: `127.0.0.1:${port}`, ...headers}}, res => {
+  const req = http.get({host: '127.0.0.1', port, path, timeout: 10000, headers: {Host: `127.0.0.1:${port}`, ...headers}}, res => {
     let body = ''; res.setEncoding('utf8'); res.on('data', c => body += c); res.on('end', () => resolve({status: res.statusCode, headers: res.headers, body}));
-  }).on('error', reject);
+  });
+  req.on('timeout', () => req.destroy(new Error(`GET ${path} timeout`)));
+  req.on('error', reject);
 });
 
 const data = await mkdtemp(join(tmpdir(), 'helper-smoke-'));
 const port = await freePort();
 const env = {...process.env, CAPTAINS_HELPER_DATA: data, HELPER_PORT: String(port), HELPER_NO_BROWSER: '1', HELPER_NO_UPDATE_CHECK: '1', HELPER_AUTOSTART: ''};
 let child = null;
+let childErr = () => '';
 try {
   const version = spawnSync(command, [...prefix, '--version'], {env, encoding: 'utf8'});
   if (version.status !== 0 || version.stdout.trim() !== VERSION) throw new Error(`--version printed "${String(version.stdout).trim()}" (exit ${version.status})`);
   child = spawn(command, prefix, {env});
   let out = '';
+  let err = '';
   child.stdout.on('data', c => out += c);
+  child.stderr.on('data', c => err += c);
+  childErr = () => err;
   for (let i = 0; i < 100 && !out.includes('running at'); i++) await new Promise(r => setTimeout(r, 100));
-  if (!out.includes('running at')) throw new Error(`helper did not start:\n${out}`);
+  if (!out.includes('running at')) throw new Error(`helper did not start:\n${out}${err}`);
   const page = await get(port, '/');
   if (page.status !== 200) throw new Error(`/ answered ${page.status}`);
   if (!String(page.headers['content-security-policy'] || '').includes("frame-ancestors 'none'")) throw new Error('/ has no strict CSP');
@@ -44,12 +50,14 @@ try {
   const status = JSON.parse((await get(port, '/status', {Origin: 'https://captains-board.vercel.app'})).body);
   if (status.version !== VERSION) throw new Error(`/status version ${status.version}`);
   spawnSync(command, [...prefix, '--stop'], {env});
-  const code = await new Promise(r => { child.on('exit', r); setTimeout(() => r('timeout'), 10000); });
+  let timer;
+  const code = await new Promise(r => { child.on('exit', r); timer = setTimeout(() => r('timeout'), 10000); });
+  clearTimeout(timer);
   if (code !== 0) throw new Error(`--stop did not end the helper (exit ${code})`);
   child = null;
   console.log(`SMOKE OK ${exe} ${VERSION}`);
 } catch (error) {
-  console.error(`SMOKE FAIL: ${error.message}`);
+  console.error(`SMOKE FAIL: ${error.message}${childErr() ? `\nhelper stderr:\n${childErr()}` : ''}`);
   process.exitCode = 1;
 } finally {
   child?.kill();

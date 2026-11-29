@@ -16,6 +16,18 @@ export function targetFor(platform, arch) {
   return target;
 }
 
+// The blob is made by the running Node and injected into --node: both must be the same version and system.
+export function checkNodeMatches({nodeVersion, hostVersion, nodePlatformArch, target}) {
+  const version = String(nodeVersion).trim();
+  const platformArch = String(nodePlatformArch).trim();
+  if (version !== hostVersion) return `The Node binary (${version}) must match the Node running the build (${hostVersion}).`;
+  const [platform, arch] = platformArch.split('/');
+  let actual = null;
+  try { actual = targetFor(platform, arch); } catch { /* reported below */ }
+  if (actual !== target) return `--target ${target} does not match the Node binary (${platformArch}).`;
+  return null;
+}
+
 export function executableName(target) {
   if (!TARGETS.includes(target)) throw new Error(`Unsupported target: ${target}`);
   return `captains-helper-${target}${target.startsWith('windows') ? '.exe' : ''}`;
