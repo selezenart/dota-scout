@@ -1,21 +1,49 @@
 // Live lobby roster read from the local helper app.
 import {liveLineup} from './live-roster.js';
-import {LOCAL_HELPER_ORIGIN} from './constants.js';
+import {LOCAL_HELPER_ORIGIN,HELPER_GUIDE_URL} from './constants.js';
 import {store} from './store.js';
-import {$,notice} from './dom.js';
+import {$,el,notice} from './dom.js';
 import {accountOf,memberId,canWrite} from './draft-data.js';
 import {mutate,loadTeam} from './draft-sync.js';
 const LIVE_WATCH_RETRY_MS=5000;
 const LIVE_WATCH_TIMEOUT_MS=14000; // local live-roster helper
+const VERSION=/^\d+\.\d+\.\d+$/;
+function helperLink(text,href){
+ const a=el('a',text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a;
+}
+function showHelperMissing(watch){
+ watch.missing=true;
+ const key=String(watch.update||'');
+ if(watch.shownMissing===key&&watch.status.querySelector('a'))return; // unchanged: keep focus and avoid a re-announcement
+ watch.shownMissing=key;
+ const parts=[el('span','Helper not running. '),helperLink('Get the helper',HELPER_GUIDE_URL),document.createTextNode(' '),helperLink('Open helper setup',LOCAL_HELPER_ORIGIN+'/')];
+ if(watch.update)parts.push(el('span',' Helper update available (version '+watch.update+').'));
+ parts.push(el('span',' Retrying…'));
+ watch.status.replaceChildren(...parts);
+}
+// One /status read per watch; the version is shown only when it looks like x.y.z.
+async function readHelperUpdate(watch){
+ const controller=new AbortController();
+ watch.statusAbort=controller;
+ const timeout=setTimeout(()=>controller.abort(),LIVE_WATCH_TIMEOUT_MS);
+ try{
+  const response=await fetch(LOCAL_HELPER_ORIGIN+'/status',{signal:controller.signal,credentials:'omit',cache:'no-store'});
+  if(!response.ok)return;
+  const update=(await response.json())?.update;
+  if(typeof update==='string'&&VERSION.test(update)){watch.update=update;if(watch.missing&&store.liveWatch===watch)showHelperMissing(watch);}
+ }catch{/* /status is optional */}finally{clearTimeout(timeout);}
+}
 export function stopLiveWatch() {
  if(!store.liveWatch)return;
  clearTimeout(store.liveWatch.timer);
  store.liveWatch.abort?.abort();
+ store.liveWatch.statusAbort?.abort();
  store.liveWatch=null;
 }
 
 export async function checkLiveWatch(watch) {
  if(store.liveWatch!==watch)return;
+ if(!watch.statusRequested){watch.statusRequested=true;void readHelperUpdate(watch);}
  if(watch.generation!==store.generation||document.body.dataset.view!=='board'){stopLiveWatch();return;}
  const retry=()=>{if(store.liveWatch===watch)watch.timer=setTimeout(()=>void checkLiveWatch(watch),LIVE_WATCH_RETRY_MS);};
  const controller=new AbortController();
@@ -24,6 +52,7 @@ export async function checkLiveWatch(watch) {
  try {
   const response=await fetch(LOCAL_HELPER_ORIGIN+'/live-roster',{signal:controller.signal,credentials:'omit',cache:'no-store'});
   if(!response.ok)throw Error('The helper did not accept the connection.');
+  watch.missing=false;watch.shownMissing=null;
   const data=await response.json();
   if(store.liveWatch!==watch||watch.generation!==store.generation)return;
   const lineup=data.status==='ready'&&liveLineup(data);
@@ -68,7 +97,7 @@ export async function checkLiveWatch(watch) {
   notice(watch.status.textContent);
  }catch{
   if(store.liveWatch!==watch)return;
-  watch.status.textContent='Check that the updated local helper is running and allow local network access if your browser asks. Retrying…';
+  showHelperMissing(watch);
   retry();
  }finally{clearTimeout(timeout);}
 }

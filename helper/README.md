@@ -17,6 +17,17 @@ Runs on the PC where you play Dota and lets the board's **Setup → Enemy scouti
 
 The helper only reads files, talks to Steam as the bot account, and calls the Steam Web API. It does not read game memory, hook the game or send anything to your Dota client. Your main Steam account is never signed in by the helper.
 
+## Install
+
+Players: install the helper with one line, no Node.js needed. The player guide has the details, the download links and the uninstall steps: [docs/live-lineup.md](../docs/live-lineup.md).
+
+```
+curl -fsSL https://captains-board.vercel.app/install.sh | sh
+irm https://captains-board.vercel.app/install.ps1 | iex
+```
+
+The first line is for macOS and Linux, the second for Windows PowerShell. You can also download the files from [Releases](https://github.com/selezenart/dota-scout/releases/latest). The rest of this section is for running the helper from the repository.
+
 ## Setup
 
 1. Install [Node.js](https://nodejs.org) 20 or newer (LTS).
@@ -109,7 +120,8 @@ The helper's `/setup/*` actions accept only the local setup page: an exact local
 
 1. Raise the version in `helper/package.json` and `helper/version.mjs` together (a test checks they match) and merge to `main`.
 2. Tag the merge commit `helper-vX.Y.Z` (or `helper-vX.Y.Z-rc.N` to try a pre-release) and push the tag.
-3. The "Helper release" workflow tests, builds and smoke-runs all four files and creates a **draft** release with `SHA256SUMS`. The release holds `captains-helper-windows-x64.exe`, `captains-helper-macos-arm64.zip`, `captains-helper-macos-x64.zip`, `captains-helper-linux-x64.tar.gz` and `SHA256SUMS`; the macOS and Linux files are archived because GitHub downloads lose the executable flag. Open the draft, check it, publish it. Never publish anything else as a GitHub Release: the helper's update check reads the latest release.
+3. The "Helper release" workflow tests, builds and smoke-runs all four files, tries the install scripts on macOS (Apple Silicon), Linux and Windows against them, and creates a **draft** release with `SHA256SUMS`. The release holds `captains-helper-windows-x64.exe`, `captains-helper-macos-arm64.zip`, `captains-helper-macos-x64.zip`, `captains-helper-linux-x64.tar.gz` and `SHA256SUMS`; the macOS and Linux files are archived because GitHub downloads lose the executable flag. Open the draft, check it, publish it. Never publish anything else as a GitHub Release: the helper's update check reads the latest release.
+   - The installer test covers macOS arm64 only (the Intel build is covered by the build smoke) and runs the scripts as they are at the tag, not the copies deployed on the site.
    - If the last step failed, delete the draft release before re-running the workflow.
    - `-rc` pre-releases are for manual testers only; the helper's update check never offers them.
    - The Windows, Linux and Apple Silicon builds use the Node that actions/setup-node installs. The Intel Mac build uses nodejs.org's darwin-x64 build, checked against SHASUMS256.txt.
