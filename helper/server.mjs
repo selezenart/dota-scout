@@ -22,7 +22,7 @@ import {createSignIn, readBotAccount, saveBotLogin} from './sign-in.mjs';
 import {createBotController} from './bot-controller.mjs';
 import {createSetupApi} from './setup-api.mjs';
 import {autostartState, protectedFolder, setAutostart} from './autostart.mjs';
-import {PAGE_CSP, fallbackPage, loadSetupAssets, pageWithToken} from './setup-assets.mjs';
+import {PAGE_CSP, fallbackPage, loadSeaSetupAssets, loadSetupAssets, pageWithToken} from './setup-assets.mjs';
 import {installKind, openBrowser, parseCommand, stopRunning, uninstall, writeSetupToken} from './cli.mjs';
 
 const HOST = '127.0.0.1';
@@ -223,7 +223,7 @@ export function steamFetcher(key, fetchImpl = fetch) {
   };
 }
 
-async function main() {
+export async function main() {
   const command = parseCommand(process.argv.slice(2));
   if (command === 'version') { console.log(VERSION); return; }
   if (command === 'help') { console.log('Usage: captains-helper [--setup | --version | --stop | --uninstall]'); return; }
@@ -310,12 +310,14 @@ async function main() {
       // Started at login while another helper is open: stop quietly instead of being restarted.
       process.exitCode = autostarted ? 0 : 1;
     } else {
-      console.error('The helper could not start.');
+      console.error(`The helper could not start: ${error?.message ?? error}`);
       process.exitCode = 1;
     }
     setTimeout(() => process.exit(), 300);
   });
-  const setupPage = await loadSetupAssets(process.env.HELPER_SETUP_PAGE_DIR || join(helperDir, 'setup-page', 'dist'));
+  const setupPage = sea
+    ? loadSeaSetupAssets((await import('node:sea')).getAsset)
+    : await loadSetupAssets(process.env.HELPER_SETUP_PAGE_DIR || join(helperDir, 'setup-page', 'dist'));
   server.listen(port, HOST, async () => {
     // Only now that this helper owns the port: write the page token and let the bot sign in.
     const setupToken = await writeSetupToken(dir).catch(() => {
@@ -357,7 +359,7 @@ async function main() {
     lastLogInfo = await consoleLogInfo();
     const url = `http://${HOST}:${port}/`;
     console.log(`Captain's Draft Board helper ${VERSION} running at ${url}`);
-    if (!setupPage) log('Setup page not built; serving a short help page. Run npm run build:helper-page in the repository.');
+    if (!setupPage) log(sea ? 'The setup page inside this helper could not be read; serving a short help page.' : 'Setup page not built; serving a short help page. Run npm run build:helper-page in the repository.');
     console.log(lastLogInfo.found ? 'Dota console log found.' : 'Dota console log not found yet. Add -condebug to the Dota 2 launch options, or set DOTA_CONSOLE_LOG.');
     const botState = controller.status().state;
     if (botState === 'not-set-up') console.log(`Bot not set up yet. Open ${url} to sign it in.`);
@@ -367,4 +369,10 @@ async function main() {
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+// Run when started as a script (node server.mjs). Inside the single-file build, sea-entry.mjs starts it instead.
+if (!globalThis.__CAPTAINS_HELPER_BUNDLE__ && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(error => {
+    console.error(`The helper could not start: ${error?.message ?? error}`);
+    process.exitCode = 1;
+  });
+}

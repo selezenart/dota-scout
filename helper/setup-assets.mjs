@@ -34,6 +34,26 @@ export async function loadSetupAssets(distDir) {
   }
 }
 
+// Inside the single-file helper the page is embedded as SEA assets listed in setup-page/manifest.json.
+export function loadSeaSetupAssets(getAsset) {
+  try {
+    const keys = JSON.parse(getAsset('setup-page/manifest.json', 'utf8'));
+    if (!Array.isArray(keys)) return null;
+    const html = getAsset('setup-page/index.html', 'utf8');
+    if (typeof html !== 'string' || !html.includes(PAGE_MARK)) return null;
+    const assets = new Map();
+    for (const key of keys) {
+      const name = typeof key === 'string' && key.startsWith('setup-page/assets/') ? key.slice('setup-page/assets/'.length) : null;
+      const type = name && /^[\w.-]+$/.test(name) ? TYPES[extname(name)] : null;
+      if (!type) continue;
+      assets.set(`/assets/${name}`, {type, body: Buffer.from(getAsset(key))});
+    }
+    return {html, assets};
+  } catch {
+    return null;
+  }
+}
+
 export function pageWithToken(html, token) {
   if (!HEX64.test(token)) throw new Error('Invalid setup token');
   return html.split(PAGE_MARK).join(token);

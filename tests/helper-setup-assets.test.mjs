@@ -5,7 +5,7 @@ import http from 'node:http';
 import {mkdtemp, mkdir, writeFile, rm, chmod} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {PAGE_MARK, PAGE_CSP, loadSetupAssets, pageWithToken, fallbackPage} from '../helper/setup-assets.mjs';
+import {PAGE_MARK, PAGE_CSP, loadSetupAssets, loadSeaSetupAssets, pageWithToken, fallbackPage} from '../helper/setup-assets.mjs';
 import {createHelperServer} from '../helper/server.mjs';
 
 const HEX = 'c'.repeat(64);
@@ -110,6 +110,31 @@ test('setup assets: an unreadable asset never makes loading throw', {skip: proce
   await chmod(join(dir, 'assets', 'app-1.js'), 0o000);
   const loaded = await loadSetupAssets(dir);
   assert.ok(loaded === null || !loaded.assets.has('/assets/app-1.js'));
+});
+
+test('sea assets: the page is read from the executable by manifest', () => {
+  const files = {
+    'setup-page/manifest.json': JSON.stringify(['setup-page/index.html', 'setup-page/assets/app-1.js', 'setup-page/assets/inter-1.woff2', 'setup-page/assets/notes.txt']),
+    'setup-page/index.html': `<meta name="captains-setup-token" content="${PAGE_MARK}">`,
+    'setup-page/assets/app-1.js': 'console.log(1)',
+    'setup-page/assets/inter-1.woff2': 'woff',
+    'setup-page/assets/notes.txt': 'skip',
+  };
+  const getAsset = (key, encoding) => {
+    if (!(key in files)) throw new Error('No such asset');
+    return encoding ? files[key] : new TextEncoder().encode(files[key]).buffer;
+  };
+  const loaded = loadSeaSetupAssets(getAsset);
+  assert.match(loaded.html, /%%CAPTAINS_SETUP_TOKEN%%/);
+  assert.deepEqual([...loaded.assets.keys()].sort(), ['/assets/app-1.js', '/assets/inter-1.woff2']);
+  assert.equal(loaded.assets.get('/assets/app-1.js').type, 'text/javascript; charset=utf-8');
+  assert.equal(loaded.assets.get('/assets/app-1.js').body.toString('utf8'), 'console.log(1)');
+});
+
+test('sea assets (review focus 3): missing manifest, page or marker gives null, never a throw', () => {
+  assert.equal(loadSeaSetupAssets(() => { throw new Error('none'); }), null);
+  assert.equal(loadSeaSetupAssets(key => (key === 'setup-page/manifest.json' ? '["setup-page/index.html"]' : '<p>no marker</p>')), null);
+  assert.equal(loadSeaSetupAssets(key => (key === 'setup-page/manifest.json' ? 'not json' : '')), null);
 });
 
 test('server: assets without Origin refuse cross-site and same-site fetches', async () => {

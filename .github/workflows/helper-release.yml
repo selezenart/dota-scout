@@ -1,0 +1,139 @@
+# Builds the single-file helper for each system and attaches it to a draft GitHub Release.
+# Runs only when the owner pushes a tag helper-vX.Y.Z (or helper-vX.Y.Z-rc.N for a pre-release).
+name: Helper release
+
+on:
+  push:
+    tags: ['helper-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - id: version
+        run: node helper/build/check-version.mjs "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+      - run: npm ci
+      - run: npm ci --ignore-scripts
+        working-directory: helper
+      - run: npm test
+
+  build:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, target: windows-x64}
+          - {os: macos-latest, target: macos-arm64}
+          - {os: macos-latest, target: macos-x64}
+          - {os: ubuntu-latest, target: linux-x64}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+      - run: npm ci
+      - run: npm ci --ignore-scripts
+        working-directory: helper
+      - run: npm run build:helper-page
+      - name: Official Node for Intel Macs
+        if: matrix.target == 'macos-x64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          v="$(node -v)"
+          base="https://nodejs.org/dist/${v}"
+          curl -fsSLO "${base}/node-${v}-darwin-x64.tar.gz"
+          curl -fsSLO "${base}/SHASUMS256.txt"
+          grep " node-${v}-darwin-x64.tar.gz\$" SHASUMS256.txt | shasum -a 256 -c -
+          tar -xzf "node-${v}-darwin-x64.tar.gz"
+          echo "NODE_X64=$PWD/node-${v}-darwin-x64/bin/node" >> "$GITHUB_ENV"
+      - name: Build
+        shell: bash
+        run: |
+          if [ "${{ matrix.target }}" = "macos-x64" ]; then
+            node helper/build/build.mjs --target macos-x64 --node "$NODE_X64"
+          else
+            node helper/build/build.mjs --target "${{ matrix.target }}"
+          fi
+      - name: Smoke
+        shell: bash
+        run: |
+          exe="helper/build/out/captains-helper-${{ matrix.target }}"
+          if [ "${{ matrix.target }}" = "windows-x64" ]; then exe="${exe}.exe"; fi
+          if [ "${{ matrix.target }}" = "macos-x64" ]; then
+            if arch -x86_64 /usr/bin/true 2>/dev/null; then
+              node helper/build/smoke.mjs "$exe" --runner arch -x86_64
+            else
+              echo "::error::Rosetta is required to smoke-test macos-x64"
+              exit 1
+            fi
+          else
+            node helper/build/smoke.mjs "$exe"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: helper/build/out/captains-helper-*
+          if-no-files-found: error
+
+  release:
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Archive and checksums
+        working-directory: dist
+        shell: bash
+        run: |
+          set -euo pipefail
+          for f in captains-helper-windows-x64.exe captains-helper-macos-arm64 captains-helper-macos-x64 captains-helper-linux-x64; do
+            test -f "$f" || { echo "::error::missing $f"; exit 1; }
+          done
+          chmod +x captains-helper-macos-arm64 captains-helper-macos-x64 captains-helper-linux-x64
+          zip -X -j captains-helper-macos-arm64.zip captains-helper-macos-arm64
+          zip -X -j captains-helper-macos-x64.zip captains-helper-macos-x64
+          tar -czf captains-helper-linux-x64.tar.gz captains-helper-linux-x64
+          rm captains-helper-macos-arm64 captains-helper-macos-x64 captains-helper-linux-x64
+          sha256sum captains-helper-* > SHA256SUMS
+          cat SHA256SUMS
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.check.outputs.version }}
+          PRERELEASE: ${{ needs.check.outputs.prerelease }}
+        run: |
+          cat > notes.md <<EOF
+          Captain's Draft Board helper ${VERSION}.
+
+          Download the file for your system and run it; the setup page opens at http://127.0.0.1:8765.
+
+          - Windows: SmartScreen may say the publisher is unknown. Choose More info, then Run anyway.
+          - macOS: Unzip it, then open the file. macOS blocks it the first time because it is not notarized: go to System Settings → Privacy & Security and choose Open Anyway.
+          - Linux: Extract it (tar -xzf captains-helper-linux-x64.tar.gz) and run ./captains-helper-linux-x64. Built and started in CI, but untested with Dota.
+
+          Check a download against SHA256SUMS.
+          EOF
+          flags="--draft --verify-tag"
+          if [ "$PRERELEASE" = "true" ]; then flags="$flags --prerelease"; fi
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Helper ${VERSION}" --notes-file notes.md $flags
