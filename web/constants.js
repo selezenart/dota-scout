@@ -34,6 +34,7 @@ export const TOP_RECOMMENDATIONS = 8;
 // --- Local services and storage ---
 // Optional local live/replay helper (helper/server.mjs PORT).
 export const LOCAL_HELPER_ORIGIN = 'http://localhost:8765';
+export const HELPER_GUIDE_URL = 'https://github.com/selezenart/dota-scout/blob/main/docs/live-lineup.md';
 // sessionStorage: which OAuth provider a sign-in redirect started from. The inline
 // head script in index.html reads the same key as a literal before any module loads.
 export const OAUTH_PROVIDER_KEY = 'captain-oauth-provider';

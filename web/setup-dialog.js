@@ -59,7 +59,7 @@ export async function lobby(){
   liveControl.disabled=!canWrite();
   scouting.append(liveStatus);
   if(store.liveWatch?.generation===store.generation){
-   liveStatus.textContent=store.liveWatch.status.textContent;
+   liveStatus.replaceChildren(...[...store.liveWatch.status.childNodes].map(node=>node.cloneNode(true)));
    liveControl.textContent='Stop live detection';
    liveControl.disabled=false;
    Object.assign(store.liveWatch,{control:liveControl,status:liveStatus});
