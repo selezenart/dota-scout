@@ -21,6 +21,12 @@ test('vite serves web/public from the site root', async () => {
   assert.match(await readFile('vite.config.js', 'utf8'), /publicDir:'public'/);
 });
 
+test('vercel.json serves the install scripts as UTF-8 text', async () => {
+  const {headers} = JSON.parse(await readFile('vercel.json', 'utf8'));
+  const rule = source => ({source, headers: [{key: 'Content-Type', value: 'text/plain; charset=utf-8'}]});
+  assert.deepEqual(headers, [rule('/install.sh'), rule('/install.ps1')]);
+});
+
 test('every web runtime file is included in the Vercel upload allowlist', async () => {
   const allowed = new Set((await readFile('.vercelignore', 'utf8')).split('\n').map(line => line.trim()));
   const files = (await readdir('web', {withFileTypes: true}))
