@@ -13,6 +13,9 @@ function helperLink(text,href){
 }
 function showHelperMissing(watch){
  watch.missing=true;
+ const key=String(watch.update||'');
+ if(watch.shownMissing===key&&watch.status.querySelector('a'))return; // unchanged: keep focus and avoid a re-announcement
+ watch.shownMissing=key;
  const parts=[el('span','Helper not running. '),helperLink('Get the helper',HELPER_GUIDE_URL),document.createTextNode(' '),helperLink('Open helper setup',LOCAL_HELPER_ORIGIN+'/')];
  if(watch.update)parts.push(el('span',' Helper update available (version '+watch.update+').'));
  parts.push(el('span',' Retrying…'));
@@ -21,6 +24,7 @@ function showHelperMissing(watch){
 // One /status read per watch; the version is shown only when it looks like x.y.z.
 async function readHelperUpdate(watch){
  const controller=new AbortController();
+ watch.statusAbort=controller;
  const timeout=setTimeout(()=>controller.abort(),LIVE_WATCH_TIMEOUT_MS);
  try{
   const response=await fetch(LOCAL_HELPER_ORIGIN+'/status',{signal:controller.signal,credentials:'omit',cache:'no-store'});
@@ -33,6 +37,7 @@ export function stopLiveWatch() {
  if(!store.liveWatch)return;
  clearTimeout(store.liveWatch.timer);
  store.liveWatch.abort?.abort();
+ store.liveWatch.statusAbort?.abort();
  store.liveWatch=null;
 }
 
@@ -47,7 +52,7 @@ export async function checkLiveWatch(watch) {
  try {
   const response=await fetch(LOCAL_HELPER_ORIGIN+'/live-roster',{signal:controller.signal,credentials:'omit',cache:'no-store'});
   if(!response.ok)throw Error('The helper did not accept the connection.');
-  watch.missing=false;
+  watch.missing=false;watch.shownMissing=null;
   const data=await response.json();
   if(store.liveWatch!==watch||watch.generation!==store.generation)return;
   const lineup=data.status==='ready'&&liveLineup(data);
