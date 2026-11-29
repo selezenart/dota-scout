@@ -310,7 +310,7 @@ export async function main() {
       // Started at login while another helper is open: stop quietly instead of being restarted.
       process.exitCode = autostarted ? 0 : 1;
     } else {
-      console.error('The helper could not start.');
+      console.error(`The helper could not start: ${error?.message ?? error}`);
       process.exitCode = 1;
     }
     setTimeout(() => process.exit(), 300);
@@ -371,8 +371,8 @@ export async function main() {
 
 // Run when started as a script (node server.mjs). Inside the single-file build, sea-entry.mjs starts it instead.
 if (!globalThis.__CAPTAINS_HELPER_BUNDLE__ && process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch(() => {
-    console.error('The helper could not start.');
+  main().catch(error => {
+    console.error(`The helper could not start: ${error?.message ?? error}`);
     process.exitCode = 1;
   });
 }

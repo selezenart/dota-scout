@@ -1,6 +1,6 @@
 // Starts a built helper and checks it the way a player would see it. Exit 0 = good.
 import {spawn, spawnSync} from 'node:child_process';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import net from 'node:net';
@@ -29,6 +29,7 @@ const get = (port, path, headers = {}) => new Promise((resolve, reject) => {
 const data = await mkdtemp(join(tmpdir(), 'helper-smoke-'));
 const port = await freePort();
 const env = {...process.env, CAPTAINS_HELPER_DATA: data, HELPER_PORT: String(port), HELPER_NO_BROWSER: '1', HELPER_NO_UPDATE_CHECK: '1', HELPER_AUTOSTART: ''};
+await writeFile(join(data, 'bot-login-token.txt'), `x.${Buffer.from(JSON.stringify({exp: 1900000000})).toString('base64url')}.y`);
 let child = null;
 let childErr = () => '';
 try {
@@ -49,6 +50,11 @@ try {
   if (!/<script type="module"[^>]*src="\.\/assets\//.test(page.body)) throw new Error('/ is not the built setup page (help page served?)');
   const status = JSON.parse((await get(port, '/status', {Origin: 'https://captains-board.vercel.app'})).body);
   if (status.version !== VERSION) throw new Error(`/status version ${status.version}`);
+  if (status.bot === 'missing-dependency' || status.bot === 'not-set-up') throw new Error(`bot state ${status.bot}: steam-user did not load`);
+  const asset = /src="\.\/assets\/([^"]+\.js)"/.exec(page.body);
+  if (!asset) throw new Error('/ names no page script');
+  const script = await get(port, `/assets/${asset[1]}`);
+  if (script.status !== 200 || !String(script.headers['content-type'] || '').includes('javascript')) throw new Error(`/assets/${asset[1]} answered ${script.status} ${script.headers['content-type']}`);
   spawnSync(command, [...prefix, '--stop'], {env});
   let timer;
   const code = await new Promise(r => { child.on('exit', r); timer = setTimeout(() => r('timeout'), 10000); });
