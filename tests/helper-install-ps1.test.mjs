@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const file = new URL('../web/public/install.ps1', import.meta.url);
 const read = () => readFileSync(file, 'utf8');
@@ -42,6 +43,25 @@ test('install.ps1 stops the old helper before the move and runs --setup after', 
   assert.ok(stop > 0 && move > stop && setup > move);
 });
 
+test('install.ps1 never exits the caller session and runs in a local script block', () => {
+  const s = read();
+  assert.doesNotMatch(s, /\bexit\b/i);
+  assert.match(s, /^& \{/m);
+  assert.match(s, /\$global:LASTEXITCODE = 1/);
+  assert.match(s, /Install stopped: /);
+});
+
+test('install.ps1 enables TLS 1.2, retries the move, and wraps downloads and start', () => {
+  const s = read();
+  assert.match(s, /SecurityProtocol -bor \[Net\.SecurityProtocolType\]::Tls12/);
+  assert.match(s, /for \(\$i = 0; \$i -lt 10/);
+  assert.match(s, /Start-Sleep -Milliseconds 500/);
+  assert.match(s, /The helper is still running\. Close it and run the installer again\./);
+  assert.match(s, /could not download/);
+  assert.match(s, /but it could not be started: /);
+  assert.match(s, /try \{ \$ErrorActionPreference = 'Continue'; & \$exe --stop \*> \$null \} catch \{\}/);
+});
+
 test('install.ps1 verifies the checksum before touching the install folder', () => {
   const s = read();
   assert.ok(s.indexOf('Get-FileHash') < s.indexOf('Move-Item'));
@@ -56,7 +76,7 @@ test('install.ps1 never evaluates downloaded content', () => {
 
 const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '1']).status === 0;
 test('install.ps1 refuses a hostile base URL when run for real', { skip: !hasPwsh && 'pwsh not installed' }, () => {
-  const r = spawnSync('pwsh', ['-NoProfile', '-File', file.pathname], {
+  const r = spawnSync('pwsh', ['-NoProfile', '-File', fileURLToPath(file)], {
     env: { ...process.env, CAPTAINS_HELPER_BASE_URL: 'file:///etc' }, encoding: 'utf8',
   });
   assert.notEqual(r.status, 0);
