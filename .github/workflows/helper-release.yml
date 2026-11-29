@@ -143,10 +143,15 @@ jobs:
 
           echo "--- wrong checksum must fail and install nothing"
           mkdir "$tmp/home-bad"
-          if cat "$root/web/public/install.sh" | HOME="$tmp/home-bad" CAPTAINS_HELPER_BASE_URL=http://127.0.0.1:8798 HELPER_NO_BROWSER=1 sh; then
+          if out="$(cat "$root/web/public/install.sh" | HOME="$tmp/home-bad" CAPTAINS_HELPER_BASE_URL=http://127.0.0.1:8798 HELPER_NO_BROWSER=1 sh 2>&1)"; then
             echo "::error::installer accepted a wrong checksum"
             exit 1
           fi
+          echo "$out"
+          case "$out" in
+            *"Checksum does not match"*) ;;
+            *) echo "::error::installer failed, but not on the checksum"; exit 1 ;;
+          esac
           test ! -e "$tmp/home-bad/.captains-helper/captains-helper" || { echo "::error::a file was installed after a checksum failure"; exit 1; }
 
           echo "--- real install"
@@ -156,7 +161,12 @@ jobs:
           test -x "$exe"
           got="$("$exe" --version)"
           test "$got" = "$VERSION" || { echo "::error::installed helper says $got, expected $VERSION"; exit 1; }
-          HOME="$tmp/home" "$exe" --stop
+          stopped="$(HOME="$tmp/home" "$exe" --stop)"
+          echo "$stopped"
+          case "$stopped" in
+            *"The helper was stopped."*) ;;
+            *) echo "::error::--stop did not stop the helper"; exit 1 ;;
+          esac
       - name: Install (Windows PowerShell 5.1)
         if: runner.os == 'Windows'
         shell: powershell
@@ -183,15 +193,16 @@ jobs:
             }
             $script = Get-Content -Raw (Join-Path $root 'web/public/install.ps1')
             $env:HELPER_NO_BROWSER = '1'
-            $realLocalAppData = $env:LOCALAPPDATA
 
             Write-Host '--- wrong checksum must fail and install nothing'
             $env:LOCALAPPDATA = Join-Path $tmp 'local-bad'
             New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
             $env:CAPTAINS_HELPER_BASE_URL = 'http://127.0.0.1:8798'
             $global:LASTEXITCODE = 0
-            $script | Invoke-Expression
+            $badOut = ($script | Invoke-Expression *>&1 | Out-String)
+            Write-Host $badOut
             if ($LASTEXITCODE -ne 1) { throw "installer did not fail on a wrong checksum (LASTEXITCODE=$LASTEXITCODE)" }
+            if ($badOut -notmatch 'Checksum does not match') { throw 'installer failed, but not on the checksum' }
             if (Test-Path (Join-Path $env:LOCALAPPDATA 'CaptainsHelper/captains-helper.exe')) { throw 'a file was installed after a checksum failure' }
 
             Write-Host '--- real install'
@@ -205,7 +216,9 @@ jobs:
             if (-not (Test-Path $exe)) { throw 'helper was not installed' }
             $got = (& $exe --version | Out-String).Trim()
             if ($got -ne $env:VERSION) { throw "installed helper says $got, expected $env:VERSION" }
-            & $exe --stop
+            $stopped = (& $exe --stop | Out-String)
+            Write-Host $stopped
+            if ($stopped -notmatch 'The helper was stopped\.') { throw '--stop did not stop the helper' }
           } finally {
             Stop-Process -Id $good.Id, $badServer.Id -Force -ErrorAction SilentlyContinue
           }

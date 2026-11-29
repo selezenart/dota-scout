@@ -11,7 +11,7 @@ main() {
   DEFAULT_BASE="https://github.com/selezenart/dota-scout/releases/latest/download"
   BASE="${CAPTAINS_HELPER_BASE_URL:-$DEFAULT_BASE}"
   BASE="${BASE%/}"
-  PORT="${CAPTAINS_HELPER_PORT:-8765}"
+  PORT="${HELPER_PORT:-${CAPTAINS_HELPER_PORT:-8765}}"
   DIR="$HOME/.captains-helper"
   EXE="$DIR/captains-helper"
 
@@ -22,7 +22,7 @@ main() {
     *) fail "CAPTAINS_HELPER_BASE_URL must start with http:// or https://" ;;
   esac
   case "$PORT" in
-    ''|*[!0-9]*) fail "CAPTAINS_HELPER_PORT must be digits only." ;;
+    ''|*[!0-9]*) fail "HELPER_PORT must be digits only." ;;
   esac
 
   case "$(uname -s)" in
@@ -79,7 +79,7 @@ main() {
 
   # --stop answers before the old helper has exited; wait until it lets go of the port.
   i=0
-  while listening && [ "$i" -lt 20 ]; do sleep 0.25; i=$((i + 1)); done
+  while listening && [ "$i" -lt 20 ]; do sleep 0.25 2>/dev/null || sleep 1; i=$((i + 1)); done
   if listening; then
     rm -f "$DIR/.captains-helper.new"
     fail "something is still using port $PORT. Close the old helper and run this again."
@@ -88,7 +88,7 @@ main() {
 
   nohup "$EXE" --setup </dev/null >/dev/null 2>&1 &
   i=0
-  while ! listening && [ "$i" -lt 20 ]; do sleep 0.25; i=$((i + 1)); done
+  while ! listening && [ "$i" -lt 20 ]; do sleep 0.25 2>/dev/null || sleep 1; i=$((i + 1)); done
   if ! listening; then
     printf 'Installed to %s, but the helper did not start. Start it with: %s --setup\n' "$EXE" "$EXE" >&2
     exit 1

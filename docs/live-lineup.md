@@ -54,14 +54,15 @@ What it does:
 Where the helper lives:
 
 - **macOS and Linux:** `~/.captains-helper/captains-helper`
-- **Windows:** `%LOCALAPPDATA%\CaptainsHelper\captains-helper.exe`
+- **Windows:** `%LOCALAPPDATA%\CaptainsHelper\captains-helper.exe` (in PowerShell: `$env:LOCALAPPDATA\CaptainsHelper\captains-helper.exe`)
+- **Data folder** (sign-in token, log): Windows `%APPDATA%\CaptainsHelper`, macOS `~/Library/Application Support/CaptainsHelper`, Linux `~/.config/captains-helper`
 
 To update, run the same line again. It stops the old helper, replaces it and starts the new one.
 
 To remove the helper, run it with `--uninstall`:
 
 - **macOS and Linux:** `~/.captains-helper/captains-helper --uninstall`
-- **Windows:** `%LOCALAPPDATA%\CaptainsHelper\captains-helper.exe --uninstall`
+- **Windows (PowerShell):** `& "$env:LOCALAPPDATA\CaptainsHelper\captains-helper.exe" --uninstall`
 
 #### Path 2: download from Releases
 
@@ -100,19 +101,19 @@ On the setup page (<http://127.0.0.1:8765>):
 2. Enter the Steam Guard code from that account's email or Steam app, or approve the sign-in in the Steam app.
 3. Press **Check now** to see that the checklist is satisfied.
 
-The password is not stored. Only a sign-in token is kept, in `bot-login-token.txt` in the helper's data folder (Windows `%APPDATA%\CaptainsHelper`, macOS `~/Library/Application Support/CaptainsHelper`). Do not share that file.
+The password is not stored. Only a sign-in token is kept, in `bot-login-token.txt` in the helper's data folder (Windows `%APPDATA%\CaptainsHelper`, macOS `~/Library/Application Support/CaptainsHelper`, Linux `~/.config/captains-helper`). Do not share that file.
 
 Other buttons on the page:
 
 - **Start the helper when I log in:** turn this on so you never start the helper by hand. It then runs in the background from login. It signs the bot in only while Dota is running and signs it out about two minutes after you close Dota.
-- **Sign out:** signs the bot out and forgets the saved token.
+- **Sign out bot:** signs the bot out and forgets the saved token.
 
 If you run the helper from the repository, you can also use `npm run bot-login` in the `helper` folder to sign in from the terminal.
 
 ## Every time you play
 
 1. **Start the helper** (skip this if you turned on **Start the helper when I log in**):
-   - **Installed with the one line (path 1):** run the same install line again, or start `~/.captains-helper/captains-helper --setup` (Windows: `%LOCALAPPDATA%\CaptainsHelper\captains-helper.exe --setup`).
+   - **Installed with the one line (path 1):** run the same install line again, or start `~/.captains-helper/captains-helper --setup` (Windows PowerShell: `& "$env:LOCALAPPDATA\CaptainsHelper\captains-helper.exe" --setup`).
    - **Downloaded (path 2):** open the file again.
    - **From the repository (path 3):** `./helper/start.sh` on macOS, or double-click `helper\start.bat` on Windows.
 
@@ -131,7 +132,7 @@ To stop: click **Stop live detection** on the board. If the helper has a window,
 
 **Turn it off:**
 
-- **Installed with the one line:** run `~/.captains-helper/captains-helper --stop` (Windows: `%LOCALAPPDATA%\CaptainsHelper\captains-helper.exe --stop`).
+- **Installed with the one line:** run `~/.captains-helper/captains-helper --stop` (Windows PowerShell: `& "$env:LOCALAPPDATA\CaptainsHelper\captains-helper.exe" --stop`).
 - **Started in a window:** close the window, or press Ctrl+C in it.
 - **From the repository:** `npm run autostart-off` in the `helper` folder also keeps it from starting at login.
 
@@ -152,7 +153,8 @@ Check again at <http://127.0.0.1:8765>: the page should no longer load.
 | Install line: `Install stopped: could not download …` | Check your internet connection and run the line again. |
 | Install line: `something is still using port 8765` | An old helper is still running. Close it and run the line again. |
 | Install line: `only 64-bit Intel/AMD Linux is supported` (or `only 64-bit Windows`) | Your system is not supported. Use another computer for the helper. |
-| Helper: `Bot sign-in failed (…)` | Open <http://127.0.0.1:8765> and sign the bot in again. |
+| Setup page: `Sign-in failed: …` (terminal `npm run bot-login`: `Steam sign-in failed: …`) | The text after the colon is Steam's reason. Check the name, password and Steam Guard code and try again. If the helper log says `Bot sign-in failed`, sign the bot in again on <http://127.0.0.1:8765>. |
+| Windows install line: `The helper is still running. Close it and run the installer again.` | Close the old helper window (or stop it) and run the line again. |
 | Helper: `Bot not set up yet` | The bot is not signed in. Do setup step 3. |
 | Helper: `A helper is already running at http://127.0.0.1:8765` | Another helper is already running (a window, or started at login). Use that one or close it. |
 | Helper: `Dota console log not found` | Add `-condebug` (step 1). If Dota is installed in an unusual place, set `DOTA_CONSOLE_LOG` to the full path of `console.log` (see [helper/README.md](../helper/README.md)). |
@@ -163,7 +165,7 @@ Check again at <http://127.0.0.1:8765>: the page should no longer load.
 
 1. Turn off **Start the helper when I log in** on the setup page, then stop the helper (see above).
 2. Remove the helper: run it with `--uninstall` (path 1), or delete the downloaded file (path 2). From the repository, run `npm run autostart-off` in the `helper` folder.
-3. Delete `bot-login-token.txt` in the helper's data folder.
+3. Paths 2 and 3 only: delete `bot-login-token.txt` in the helper's data folder. (`--uninstall` already removes it.)
 4. On the bot account, in the Steam app: Steam Guard → **Deauthorize all other devices** (or change the bot's password). This cancels the saved token everywhere.
 5. Remove `-condebug` from Dota's launch options if you like.
 

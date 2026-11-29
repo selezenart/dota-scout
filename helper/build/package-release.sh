@@ -33,7 +33,7 @@ if command -v zip >/dev/null 2>&1; then
   zip -X -j "$out/captains-helper-macos-x64.zip" captains-helper-macos-x64
 else
   # Windows runners have no zip command; the macOS archives are not used there.
-  py="$(command -v python3 || command -v python)"
+  py="$(command -v python || command -v python3)"
   "$py" -m zipfile -c "$out/captains-helper-macos-arm64.zip" captains-helper-macos-arm64
   "$py" -m zipfile -c "$out/captains-helper-macos-x64.zip" captains-helper-macos-x64
 fi
@@ -42,8 +42,9 @@ cp captains-helper-windows-x64.exe "$out/"
 
 cd "$out"
 if command -v sha256sum >/dev/null 2>&1; then
-  sha256sum captains-helper-* > SHA256SUMS
+  # Git Bash on Windows prints "<hash> *<name>"; the installers expect two spaces.
+  sha256sum captains-helper-* | sed 's/ \*/  /' > SHA256SUMS
 else
-  shasum -a 256 captains-helper-* > SHA256SUMS
+  shasum -a 256 captains-helper-* | sed 's/ \*/  /' > SHA256SUMS
 fi
 cat SHA256SUMS

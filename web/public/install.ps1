@@ -18,7 +18,8 @@
     $exe = Join-Path $dir 'captains-helper.exe'
     $new = Join-Path $dir 'captains-helper.new.exe'
     $port = 8765
-    if ($env:CAPTAINS_HELPER_PORT -match '^\d+$') { $port = $env:CAPTAINS_HELPER_PORT }
+    if ($env:HELPER_PORT -match '^\d+$') { $port = $env:HELPER_PORT }
+    elseif ($env:CAPTAINS_HELPER_PORT -match '^\d+$') { $port = $env:CAPTAINS_HELPER_PORT }
     # Waits up to 5 s until http://127.0.0.1:<port>/status answers ($true) or stops answering ($false).
     function Wait-Status($answering) {
       for ($j = 0; $j -lt 5; $j++) {

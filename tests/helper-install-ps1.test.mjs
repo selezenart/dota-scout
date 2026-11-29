@@ -71,6 +71,7 @@ test('install.ps1 keeps the relaxed error preference scoped to the --stop call',
 
 test('install.ps1 waits for /status to stop before the move and to answer after start', () => {
   const s = read();
+  assert.match(s, /\$env:HELPER_PORT/);
   assert.match(s, /CAPTAINS_HELPER_PORT/);
   assert.match(s, /\^\\d\+\$/);
   assert.match(s, /\/status/);
