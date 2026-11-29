@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+
+const file = new URL('../web/public/install.ps1', import.meta.url);
+const read = () => readFileSync(file, 'utf8');
+
+test('install.ps1 installs into LOCALAPPDATA\\CaptainsHelper as captains-helper.exe', () => {
+  const s = read();
+  assert.match(s, /\$env:LOCALAPPDATA/);
+  assert.match(s, /CaptainsHelper/);
+  assert.match(s, /captains-helper\.exe/);
+});
+
+test('install.ps1 downloads the Windows asset and SHA256SUMS and verifies with SHA256', () => {
+  const s = read();
+  assert.match(s, /captains-helper-windows-x64\.exe/);
+  assert.match(s, /SHA256SUMS/);
+  assert.match(s, /Get-FileHash -Algorithm SHA256/);
+  assert.match(s, /releases\/latest\/download/);
+});
+
+test('install.ps1 refuses a base URL that is not http(s)', () => {
+  const s = read();
+  assert.match(s, /CAPTAINS_HELPER_BASE_URL/);
+  assert.ok(s.includes("'^https?://'"));
+});
+
+test('install.ps1 refuses non-64-bit Windows before downloading', () => {
+  const s = read();
+  const guard = s.indexOf('[Environment]::Is64BitOperatingSystem');
+  assert.ok(guard > 0);
+  assert.ok(guard < s.indexOf('Invoke-WebRequest'));
+});
+
+test('install.ps1 stops the old helper before the move and runs --setup after', () => {
+  const s = read();
+  const stop = s.indexOf('--stop');
+  const move = s.indexOf('Move-Item');
+  const setup = s.indexOf('--setup');
+  assert.ok(stop > 0 && move > stop && setup > move);
+});
+
+test('install.ps1 verifies the checksum before touching the install folder', () => {
+  const s = read();
+  assert.ok(s.indexOf('Get-FileHash') < s.indexOf('Move-Item'));
+  assert.ok(s.indexOf('Get-FileHash') < s.indexOf('Copy-Item'));
+});
+
+test('install.ps1 never evaluates downloaded content', () => {
+  const s = read();
+  assert.doesNotMatch(s, /Invoke-Expression/i);
+  assert.doesNotMatch(s.replace(/\| iex/g, ''), /\biex\b/i);
+});
+
+const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '1']).status === 0;
+test('install.ps1 refuses a hostile base URL when run for real', { skip: !hasPwsh && 'pwsh not installed' }, () => {
+  const r = spawnSync('pwsh', ['-NoProfile', '-File', file.pathname], {
+    env: { ...process.env, CAPTAINS_HELPER_BASE_URL: 'file:///etc' }, encoding: 'utf8',
+  });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stdout + r.stderr, /must start with http/);
+});
