@@ -1,7 +1,7 @@
 // helper/setup-page/src/app.js
 // Keeps the setup page in step with the helper: one state request at a time, every few seconds.
 import {renderChecklist} from './checklist.js';
-import {createBotActions} from './bot-actions.js';
+import {createBotActions, renderBotSummary} from './bot-actions.js';
 import {createAutostartToggle} from './autostart-toggle.js';
 import {createSignInPanel} from './sign-in-panel.js';
 
@@ -60,6 +60,7 @@ export function startSetupPage(doc, api, {intervalMs = 5000, now = Date.now, set
       renderChecklist($('checklist'), state, now());
       const botState = state?.bot?.state;
       signIn.update(state?.signIn, botState);
+      renderBotSummary($('bot-summary'), state?.bot, now());
       botActions.update(state?.bot);
       autostart.update(state?.autostart, botState);
     } catch {

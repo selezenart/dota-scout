@@ -98,7 +98,7 @@ export function createSignInPanel(doc, {start, submitCode, cancel}) {
     else if (step === 'signing-in') { key = 'progress'; message = 'Signing in…'; build = () => actions(text('p', 'Signing in…'), cancelButton()); }
     else if (step === 'failed') { key = `failed:${String(signIn.reason)}`; message = `Sign-in failed: ${String(signIn.reason)}`; build = () => accountForm(signIn.reason); }
     else if (needs) { key = 'account'; build = () => accountForm(null); }
-    else if (step === 'done') { key = 'done'; message = 'Bot signed in.'; build = () => text('p', 'Bot signed in.'); }
+    else if (step === 'done') { key = 'done'; message = 'Bot signed in.'; build = () => doc.createDocumentFragment(); }
     else {
       key = 'other';
       build = () => button('Use a different bot account', null, () => { wantOther = true; render(last.signIn, last.botState, true); });

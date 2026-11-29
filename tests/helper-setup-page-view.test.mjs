@@ -24,20 +24,18 @@ test('checklist: one item per check, state as text, links only to releases', () 
   const list = d.getElementById('list');
   renderChecklist(list, STATE, NOW);
   const items = [...list.querySelectorAll('li.helper-check')];
-  assert.deepEqual(items.map(li => li.querySelector('strong').textContent), ['Helper', 'Dota console log', 'Dota', 'Bot account', 'Board', 'Start with computer']);
+  assert.deepEqual(items.map(li => li.querySelector('strong').textContent), ['Helper', 'Dota console log', 'Dota', 'Board', 'Start with computer']);
   assert.match(items[0].textContent, /0\.3\.0/);
   assert.match(items[0].textContent, /Version 0\.4\.0 is available\./);
   assert.equal(items[0].querySelector('a').href, 'https://github.com/selezenart/dota-scout/releases/tag/helper-v0.4.0');
   assert.equal(items[0].querySelector('a').rel, 'noopener noreferrer');
   assert.equal(items[1].dataset.tone, 'bad');
   assert.match(items[1].textContent, /-condebug/);
-  assert.match(items[3].textContent, /Ready \(<b>bot<\/b>\)/);
-  assert.equal(items[3].querySelector('b'), null, 'account name is text, not HTML');
-  assert.match(items[4].textContent, /Connected/);
-  assert.match(items[5].textContent, /Off/);
+  assert.match(items[3].textContent, /Connected/);
+  assert.match(items[4].textContent, /Off/);
   renderChecklist(list, {...STATE, update: {version: '9.9.9', url: 'https://evil.example/'}}, NOW);
   assert.equal(list.querySelector('a').href, 'https://github.com/selezenart/dota-scout/releases/');
-  assert.equal(list.querySelectorAll('li').length, 6, 're-render replaces, not appends');
+  assert.equal(list.querySelectorAll('li').length, 5, 're-render replaces, not appends');
 });
 
 test('bot actions: check now result, disabled while running or not set up', async () => {

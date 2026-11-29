@@ -1,6 +1,6 @@
 // helper/setup-page/src/checklist.js
 // The status list at the top of the setup page. Text carries the meaning; the dot only repeats it.
-import {botSummary, boardSummary, dotaSummary, logSummary, releaseLink} from './format.js';
+import {boardSummary, dotaSummary, logSummary, releaseLink} from './format.js';
 
 function item(doc, label, {tone, text, detail}, extra) {
   const li = doc.createElement('li');
@@ -34,8 +34,6 @@ export function renderChecklist(list, state, now = Date.now()) {
     link.rel = 'noopener noreferrer';
     link.textContent = 'Download it';
   }
-  const bot = botSummary(state?.bot, now);
-  const name = state?.bot?.accountName ? ` (${String(state.bot.accountName)})` : '';
   list.replaceChildren(
     item(doc, 'Helper', {
       tone: update?.version ? 'warn' : 'ok',
@@ -44,7 +42,6 @@ export function renderChecklist(list, state, now = Date.now()) {
     }, link),
     item(doc, 'Dota console log', logSummary(state?.consoleLog)),
     item(doc, 'Dota', dotaSummary(state?.dotaRunning)),
-    item(doc, 'Bot account', {...bot, text: bot.text + name}),
     item(doc, 'Board', boardSummary(state?.boardSeenAt, now)),
     item(doc, 'Start with computer', state?.autostart?.on ? {tone: 'ok', text: 'On', detail: null} : {tone: 'wait', text: 'Off', detail: null}),
   );
