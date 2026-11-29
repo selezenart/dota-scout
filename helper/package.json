@@ -1,5 +1,6 @@
 {
   "name": "captains-draft-helper",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Local helper that gives Captain's Draft Board the live lineup of your Dota match.",

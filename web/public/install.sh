@@ -1,0 +1,102 @@
+#!/bin/sh
+# Captain's Draft Board helper installer for macOS and Linux.
+#   curl -fsSL https://captains-board.vercel.app/install.sh | sh
+# Downloads the latest helper release, checks it against SHA256SUMS, installs it to
+# ~/.captains-helper and opens its setup page. Run it again to update.
+# Everything lives inside main, which runs on the last line: a cut-off download runs nothing.
+
+main() {
+  set -eu
+
+  DEFAULT_BASE="https://github.com/selezenart/dota-scout/releases/latest/download"
+  BASE="${CAPTAINS_HELPER_BASE_URL:-$DEFAULT_BASE}"
+  BASE="${BASE%/}"
+  PORT="${HELPER_PORT:-8765}"
+  DIR="$HOME/.captains-helper"
+  EXE="$DIR/captains-helper"
+
+  fail() { printf 'Install stopped: %s\n' "$1" >&2; exit 1; }
+
+  case "$BASE" in
+    http://*|https://*) ;;
+    *) fail "CAPTAINS_HELPER_BASE_URL must start with http:// or https://" ;;
+  esac
+  case "$PORT" in
+    ''|*[!0-9]*) fail "HELPER_PORT must be digits only." ;;
+  esac
+
+  case "$(uname -s)" in
+    Darwin)
+      if [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = "1" ]; then target=macos-arm64; else target=macos-x64; fi
+      asset="captains-helper-$target.zip" ;;
+    Linux)
+      [ "$(uname -m)" = "x86_64" ] || fail "only 64-bit Intel/AMD Linux is supported."
+      target=linux-x64
+      asset="captains-helper-$target.tar.gz" ;;
+    *) fail "this installer is for macOS and Linux. On Windows use: irm https://captains-board.vercel.app/install.ps1 | iex" ;;
+  esac
+
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha() { sha256sum "$1" | cut -d' ' -f1; }
+  else
+    sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
+  fi
+
+  # Only the default GitHub address is pinned to https; a test override may be plain http.
+  get() {
+    if [ "$BASE" = "$DEFAULT_BASE" ]; then
+      curl -fsSL --proto '=https' --proto-redir '=https' "$1" -o "$2"
+    else
+      curl -fsSL "$1" -o "$2"
+    fi
+  }
+  listening() { curl -s -o /dev/null --max-time 1 "http://127.0.0.1:$PORT/status"; }
+
+  tmp="$(mktemp -d)"
+  trap 'rm -rf "$tmp"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+
+  echo "Downloading $asset..."
+  get "$BASE/$asset" "$tmp/$asset" || fail "could not download $asset."
+  get "$BASE/SHA256SUMS" "$tmp/SHA256SUMS" || fail "could not download SHA256SUMS."
+  expected="$(awk -v f="$asset" '$2 == f { print $1 }' "$tmp/SHA256SUMS" | head -n 1)"
+  [ -n "$expected" ] || fail "SHA256SUMS has no entry for $asset."
+  [ "$(sha "$tmp/$asset")" = "$expected" ] || fail "Checksum does not match for $asset. Nothing was installed."
+
+  mkdir -p "$tmp/unpacked"
+  case "$asset" in
+    *.zip) unzip -q -o "$tmp/$asset" -d "$tmp/unpacked" ;;
+    *.tar.gz) tar -xzf "$tmp/$asset" -C "$tmp/unpacked" ;;
+  esac
+  new="$tmp/unpacked/captains-helper-$target"
+  [ -f "$new" ] || fail "the download did not contain captains-helper-$target."
+
+  mkdir -p "$DIR"
+  cp "$new" "$DIR/.captains-helper.new"
+  chmod 755 "$DIR/.captains-helper.new"
+  if [ -x "$EXE" ]; then "$EXE" --stop </dev/null >/dev/null 2>&1 || true; fi
+
+  # --stop answers before the old helper has exited; wait until it lets go of the port.
+  i=0
+  while listening && [ "$i" -lt 20 ]; do sleep 0.25 2>/dev/null || sleep 1; i=$((i + 1)); done
+  if listening; then
+    rm -f "$DIR/.captains-helper.new"
+    fail "something is still using port $PORT. Close the old helper and run this again."
+  fi
+  mv -f "$DIR/.captains-helper.new" "$EXE"
+
+  nohup "$EXE" --setup </dev/null >/dev/null 2>&1 &
+  i=0
+  while ! listening && [ "$i" -lt 20 ]; do sleep 0.25 2>/dev/null || sleep 1; i=$((i + 1)); done
+  if ! listening; then
+    printf 'Installed to %s, but the helper did not start. Start it with: %s --setup\n' "$EXE" "$EXE" >&2
+    exit 1
+  fi
+
+  echo "Installed to $EXE. Opening the setup page..."
+  echo "The helper runs in the background. Stop it with: $EXE --stop"
+  echo "To start it with your computer, use the switch on the setup page (http://127.0.0.1:$PORT)."
+}
+
+main "$@"

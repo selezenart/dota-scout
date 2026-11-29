@@ -28,6 +28,15 @@ Try it without an account: `?demo` (invented players), `?onboarding-demo` (invit
 
 The optional helper runs on the computer where you play Dota. It reads Dota's console log to find your lobby and asks Dota's servers, through a separate bot Steam account, for the ten players. The board then imports both teams and starts scouting the enemy.
 
+Install the helper with one line, then follow the guide:
+
+```sh
+curl -fsSL https://captains-board.vercel.app/install.sh | sh   # macOS, Linux
+irm https://captains-board.vercel.app/install.ps1 | iex        # Windows PowerShell
+```
+
+You can also download it from [Releases](https://github.com/selezenart/dota-scout/releases/latest).
+
 Player guide (setup, daily use, troubleshooting): **[docs/live-lineup.md](docs/live-lineup.md)**
 Check whether the helper is running, start or stop it: [docs/live-lineup.md](docs/live-lineup.md#is-the-helper-running-start-or-stop-it)
 Technical reference: [helper/README.md](helper/README.md)

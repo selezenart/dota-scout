@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#0f1115">
+    <meta name="captains-setup-token" content="%%CAPTAINS_SETUP_TOKEN%%">
+    <title>Captain’s Draft Board helper</title>
+    <script type="module" src="./src/main.js"></script>
+  </head>
+  <body>
+    <main class="helper-setup" aria-labelledby="setup-title">
+      <header class="helper-setup-header">
+        <svg class="compass" viewBox="0 0 40 40" fill="none" aria-hidden="true">
+          <path d="M20 2v5M38 20h-5M20 38v-5M2 20h5" stroke="currentColor" />
+          <path d="M20 7 30 30 20 25 10 30Z" stroke="currentColor" stroke-width="1.5" />
+          <path d="m20 7 0 18-10 5Z" fill="currentColor" />
+        </svg>
+        <h1 id="setup-title">Helper setup</h1>
+      </header>
+      <p id="setup-message" class="auth-message" role="status" aria-live="polite"></p>
+      <section class="panel" aria-labelledby="status-title">
+        <h2 id="status-title">Status</h2>
+        <ul id="checklist" class="helper-checklist"></ul>
+      </section>
+      <section class="panel" aria-labelledby="bot-title">
+        <h2 id="bot-title">Bot account</h2>
+        <div id="bot-summary" class="helper-bot-summary"></div>
+        <div id="sign-in"></div>
+        <div id="bot-actions"></div>
+      </section>
+      <section class="panel" aria-labelledby="autostart-title">
+        <h2 id="autostart-title">Start with computer</h2>
+        <div id="autostart"></div>
+      </section>
+    </main>
+  </body>
+</html>
