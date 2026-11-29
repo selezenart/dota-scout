@@ -92,31 +92,139 @@ jobs:
           path: helper/build/out/captains-helper-*
           if-no-files-found: error
 
-  release:
+  installer-smoke:
+    # Runs the real install scripts, the way players do, against the freshly built files.
     needs: [check, build]
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     permissions:
-      contents: write
+      contents: read
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
       - name: Archive and checksums
-        working-directory: dist
+        shell: bash
+        run: bash helper/build/package-release.sh dist release-files
+      - name: Install (macOS and Linux)
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           set -euo pipefail
-          for f in captains-helper-windows-x64.exe captains-helper-macos-arm64 captains-helper-macos-x64 captains-helper-linux-x64; do
-            test -f "$f" || { echo "::error::missing $f"; exit 1; }
+          root="$PWD"
+          tmp="$(mktemp -d)"
+          # A copy whose SHA256SUMS holds a wrong hash for every file.
+          cp -R release-files "$tmp/bad"
+          awk '{ printf "%064d  %s\n", 0, $2 }' release-files/SHA256SUMS > "$tmp/bad/SHA256SUMS"
+          node helper/build/serve-dir.mjs release-files 8799 &
+          good_pid=$!
+          node helper/build/serve-dir.mjs "$tmp/bad" 8798 &
+          bad_pid=$!
+          trap 'kill "$good_pid" "$bad_pid" 2>/dev/null || true' EXIT
+          for port in 8799 8798; do
+            for _ in $(seq 1 40); do
+              curl -fs -o /dev/null "http://127.0.0.1:$port/SHA256SUMS" && break
+              sleep 0.25
+            done
+            curl -fs -o /dev/null "http://127.0.0.1:$port/SHA256SUMS"
           done
-          chmod +x captains-helper-macos-arm64 captains-helper-macos-x64 captains-helper-linux-x64
-          zip -X -j captains-helper-macos-arm64.zip captains-helper-macos-arm64
-          zip -X -j captains-helper-macos-x64.zip captains-helper-macos-x64
-          tar -czf captains-helper-linux-x64.tar.gz captains-helper-linux-x64
-          rm captains-helper-macos-arm64 captains-helper-macos-x64 captains-helper-linux-x64
-          sha256sum captains-helper-* > SHA256SUMS
-          cat SHA256SUMS
+
+          echo "--- wrong checksum must fail and install nothing"
+          mkdir "$tmp/home-bad"
+          if cat "$root/web/public/install.sh" | HOME="$tmp/home-bad" CAPTAINS_HELPER_BASE_URL=http://127.0.0.1:8798 HELPER_NO_BROWSER=1 sh; then
+            echo "::error::installer accepted a wrong checksum"
+            exit 1
+          fi
+          test ! -e "$tmp/home-bad/.captains-helper/captains-helper" || { echo "::error::a file was installed after a checksum failure"; exit 1; }
+
+          echo "--- real install"
+          mkdir "$tmp/home"
+          cat "$root/web/public/install.sh" | HOME="$tmp/home" CAPTAINS_HELPER_BASE_URL=http://127.0.0.1:8799 HELPER_NO_BROWSER=1 sh
+          exe="$tmp/home/.captains-helper/captains-helper"
+          test -x "$exe"
+          got="$("$exe" --version)"
+          test "$got" = "$VERSION" || { echo "::error::installed helper says $got, expected $VERSION"; exit 1; }
+          HOME="$tmp/home" "$exe" --stop
+      - name: Install (Windows PowerShell 5.1)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Get-Location).Path
+          $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
+          New-Item -ItemType Directory -Path $tmp | Out-Null
+          # A copy whose SHA256SUMS holds a wrong hash for every file.
+          Copy-Item -Recurse (Join-Path $root 'release-files') (Join-Path $tmp 'bad')
+          $zeros = '0' * 64
+          $bad = Get-Content (Join-Path $root 'release-files/SHA256SUMS') | ForEach-Object { $zeros + '  ' + ($_ -split '\s+')[1] }
+          [IO.File]::WriteAllText((Join-Path $tmp 'bad/SHA256SUMS'), (($bad -join "`n") + "`n"))
+          $serve = Join-Path $root 'helper/build/serve-dir.mjs'
+          $good = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList $serve, (Join-Path $root 'release-files'), '8799'
+          $badServer = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList $serve, (Join-Path $tmp 'bad'), '8798'
+          try {
+            foreach ($port in 8799, 8798) {
+              $up = $false
+              for ($i = 0; $i -lt 40 -and -not $up; $i++) {
+                try { Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$port/SHA256SUMS" | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 250 }
+              }
+              if (-not $up) { throw "static server on port $port did not start" }
+            }
+            $script = Get-Content -Raw (Join-Path $root 'web/public/install.ps1')
+            $env:HELPER_NO_BROWSER = '1'
+            $realLocalAppData = $env:LOCALAPPDATA
+
+            Write-Host '--- wrong checksum must fail and install nothing'
+            $env:LOCALAPPDATA = Join-Path $tmp 'local-bad'
+            New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
+            $env:CAPTAINS_HELPER_BASE_URL = 'http://127.0.0.1:8798'
+            $global:LASTEXITCODE = 0
+            $script | Invoke-Expression
+            if ($LASTEXITCODE -ne 1) { throw "installer did not fail on a wrong checksum (LASTEXITCODE=$LASTEXITCODE)" }
+            if (Test-Path (Join-Path $env:LOCALAPPDATA 'CaptainsHelper/captains-helper.exe')) { throw 'a file was installed after a checksum failure' }
+
+            Write-Host '--- real install'
+            $env:LOCALAPPDATA = Join-Path $tmp 'local'
+            New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
+            $env:CAPTAINS_HELPER_BASE_URL = 'http://127.0.0.1:8799'
+            $global:LASTEXITCODE = 0
+            $script | Invoke-Expression
+            if ($LASTEXITCODE -eq 1) { throw 'installer failed' }
+            $exe = Join-Path $env:LOCALAPPDATA 'CaptainsHelper/captains-helper.exe'
+            if (-not (Test-Path $exe)) { throw 'helper was not installed' }
+            $got = (& $exe --version | Out-String).Trim()
+            if ($got -ne $env:VERSION) { throw "installed helper says $got, expected $env:VERSION" }
+            & $exe --stop
+          } finally {
+            Stop-Process -Id $good.Id, $badServer.Id -Force -ErrorAction SilentlyContinue
+          }
+
+  release:
+    needs: [check, build, installer-smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Archive and checksums
+        run: bash helper/build/package-release.sh dist release-files
       - name: Draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -136,4 +244,4 @@ jobs:
           EOF
           flags="--draft --verify-tag"
           if [ "$PRERELEASE" = "true" ]; then flags="$flags --prerelease"; fi
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Helper ${VERSION}" --notes-file notes.md $flags
+          gh release create "$GITHUB_REF_NAME" release-files/* --repo "$GITHUB_REPOSITORY" --title "Helper ${VERSION}" --notes-file notes.md $flags
