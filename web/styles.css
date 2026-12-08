@@ -239,6 +239,26 @@ ol {
   color: var(--enemy);
 }
 
+/* Live lineup: the local helper did not answer. */
+.helper-alert {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--enemy);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--enemy) 12%, transparent);
+  color: var(--text);
+}
+
+.helper-alert-title {
+  color: var(--enemy);
+}
+
+.helper-alert a {
+  color: var(--text);
+}
+
 .app-header {
   display: flex;
   align-items: center;
