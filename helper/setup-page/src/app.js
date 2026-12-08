@@ -4,11 +4,12 @@ import {renderChecklist} from './checklist.js';
 import {createBotActions, renderBotSummary} from './bot-actions.js';
 import {createAutostartToggle} from './autostart-toggle.js';
 import {createSignInPanel} from './sign-in-panel.js';
+import {createTurnOffButton} from './turn-off.js';
 
 export function startSetupPage(doc, api, {intervalMs = 5000, now = Date.now, setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id)} = {}) {
   const $ = id => doc.getElementById(id);
   const message = $('setup-message');
-  let inFlight = null, timer = null, stopped = false;
+  let inFlight = null, timer = null, stopped = false, turnedOff = false, autostartOn = null; // null: not known yet
 
   let again = false;
   const act = (name, body) => api.post(name, body).finally(() => {
@@ -21,10 +22,30 @@ export function startSetupPage(doc, api, {intervalMs = 5000, now = Date.now, set
     cancel: () => act('sign-in-cancel').then(r => r?.signIn),
   });
   const botActions = createBotActions(doc, {checkNow: () => act('check'), signOut: () => act('sign-out').then(() => undefined)});
-  const autostart = createAutostartToggle(doc, {setAutostart: on => act('autostart', {on})});
+  const autostart = createAutostartToggle(doc, {setAutostart: on => { autostartOn = null; return act('autostart', {on}); }});
   $('sign-in').append(signIn.element);
   $('bot-actions').append(botActions.element);
   $('autostart').append(autostart.element);
+  // The button sits at the bottom of the page; its result shows in the message at the top.
+  const showResult = text => { message.textContent = text; message.scrollIntoView?.({block: 'center', behavior: 'smooth'}); };
+  const turnOff = createTurnOffButton(doc, {turnOff: async () => {
+    try {
+      await api.post('stop');
+    } catch (error) {
+      showResult(`Couldn't turn off the helper: ${error.message}`);
+      return false;
+    }
+    turnedOff = stopped = true;
+    if (timer) { clearTimer(timer); timer = null; }
+    for (const panel of doc.querySelectorAll('main .panel')) panel.setAttribute('inert', ''); // nothing there works any more
+    showResult(autostartOn === null ? 'Helper turned off. It starts again at your next login if Start with computer is on.'
+      : autostartOn ? 'Helper turned off. It starts again at your next login.'
+        : 'Helper turned off. Run the helper again to start it.');
+    message.tabIndex = -1;
+    message.focus(); // the disabled button would otherwise drop keyboard focus
+    return true;
+  }});
+  $('turn-off').append(turnOff.element);
 
   function schedule() {
     if (stopped) return;
@@ -32,6 +53,7 @@ export function startSetupPage(doc, api, {intervalMs = 5000, now = Date.now, set
   }
 
   function refresh() {
+    if (turnedOff) return Promise.resolve(); // nothing left to ask
     if (inFlight) return inFlight;
     if (timer) { clearTimer(timer); timer = null; }
     inFlight = load().finally(() => {
@@ -46,6 +68,7 @@ export function startSetupPage(doc, api, {intervalMs = 5000, now = Date.now, set
     try {
       state = await api.state();
     } catch (error) {
+      if (turnedOff) return; // keep the turned-off message
       if (error?.status === 403) {
         message.textContent = 'The helper restarted. Reload this page.';
         stopped = true;
@@ -55,6 +78,8 @@ export function startSetupPage(doc, api, {intervalMs = 5000, now = Date.now, set
       schedule();
       return;
     }
+    if (turnedOff) return; // a state read that started before the helper was turned off
+    autostartOn = !!state?.autostart?.on;
     try {
       message.textContent = '';
       renderChecklist($('checklist'), state, now());
