@@ -20,3 +20,5 @@
 .helper-bot-detail { color: var(--muted); font-size: 0.9em; }
 .helper-bot-detail[data-tone="warn"] { color: var(--both); }
 .helper-bot-detail[data-tone="bad"] { color: var(--enemy); }
+
+.helper-turn-off button { justify-self: start; }

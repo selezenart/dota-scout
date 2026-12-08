@@ -25,7 +25,7 @@ test('page html: token marker, landmarks, no inline script or style', async () =
   assert.ok(!/<script(?![^>]*\bsrc=)/i.test(html), 'no inline scripts');
   assert.ok(!/style=/i.test(html), 'no inline styles');
   const doc = await page();
-  for (const id of ['setup-message', 'checklist', 'sign-in', 'bot-actions', 'autostart']) assert.ok(doc.getElementById(id), id);
+  for (const id of ['setup-message', 'checklist', 'sign-in', 'bot-actions', 'autostart', 'turn-off']) assert.ok(doc.getElementById(id), id);
   assert.equal(doc.getElementById('setup-message').getAttribute('role'), 'status');
 });
 
@@ -85,6 +85,181 @@ test('app: an unreachable helper is reported and polling continues', async () =>
   await tick();
   assert.equal(doc.getElementById('setup-message').textContent, 'Cannot reach the helper. Is it still running?');
   assert.equal(timers.timers.length, 1);
+});
+
+const withAutostart = on => ({...STATE, autostart: {...STATE.autostart, on}});
+async function turnOffSetup({state = STATE, post} = {}) {
+  const doc = await page();
+  const timers = fakeTimers();
+  const posts = [];
+  const counter = {state: 0};
+  const api = {
+    state: () => { counter.state++; return api.stateImpl ? api.stateImpl() : Promise.resolve(state); },
+    post: (name, body) => { posts.push([name, body]); return post ? post(name, body) : Promise.resolve({ok: true}); },
+  };
+  startSetupPage(doc, api, timers);
+  await tick();
+  return {doc, timers, posts, counter, api, button: () => { const b = doc.querySelector('#turn-off button'); assert.ok(b, 'Turn off helper button exists'); return b; }};
+}
+
+test('turn off: renders a Turn off helper button and a live-lineup hint', async () => {
+  const {doc, button} = await turnOffSetup();
+  assert.ok(doc.getElementById('turn-off-title'), 'turn-off-title');
+  assert.equal(doc.getElementById('turn-off-title').textContent.trim(), 'Turn off');
+  assert.equal(doc.getElementById('turn-off').closest('section').getAttribute('aria-labelledby'), 'turn-off-title');
+  assert.equal(button().getAttribute('type'), 'button');
+  assert.equal(button().textContent.trim(), 'Turn off helper');
+  assert.match(doc.getElementById('turn-off').querySelector('p').textContent, /live lineup/i);
+});
+
+test('turn off: click posts stop once, no dialog, button disabled while pending', async () => {
+  let release;
+  const {doc, posts, button} = await turnOffSetup({post: () => new Promise(r => { release = r; })});
+  let dialogs = 0;
+  doc.defaultView.confirm = () => { dialogs++; return true; };
+  button().click();
+  await tick();
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0][0], 'stop');
+  assert.equal(button().disabled, true);
+  assert.equal(dialogs, 0);
+  release({ok: true});
+  await tick();
+});
+
+test('turn off: success stops polling and says it starts at next login when autostart is on', async () => {
+  const {doc, timers, counter, button} = await turnOffSetup({state: withAutostart(true)});
+  const pending = timers.timers[0];
+  button().click();
+  await tick(); await tick();
+  const before = counter.state;
+  assert.equal(button().disabled, true);
+  assert.equal(doc.getElementById('setup-message').textContent, 'Helper turned off. It starts again at your next login.');
+  assert.equal(timers.timers.length, 0);
+  pending();
+  await tick();
+  assert.equal(counter.state, before);
+  assert.equal(timers.timers.length, 0);
+});
+
+test('turn off: success says to run the helper again when autostart is off', async () => {
+  const {doc, button} = await turnOffSetup({state: withAutostart(false)});
+  button().click();
+  await tick(); await tick();
+  assert.equal(button().disabled, true);
+  assert.equal(doc.getElementById('setup-message').textContent, 'Helper turned off. Run the helper again to start it.');
+});
+
+test('turn off: an in-flight state request resolving later does not overwrite the message', async () => {
+  const {doc, timers, api, button} = await turnOffSetup({state: withAutostart(true)});
+  let release;
+  api.stateImpl = () => new Promise(r => { release = r; });
+  timers.timers.shift()();
+  button().click();
+  await tick(); await tick();
+  const msg = 'Helper turned off. It starts again at your next login.';
+  assert.equal(doc.getElementById('setup-message').textContent, msg);
+  release(withAutostart(true));
+  await tick(); await tick();
+  assert.equal(doc.getElementById('setup-message').textContent, msg);
+});
+
+test('turn off: an in-flight state request rejecting later does not overwrite the message', async () => {
+  const {doc, timers, api, button} = await turnOffSetup({state: withAutostart(false)});
+  let fail;
+  api.stateImpl = () => new Promise((_, rej) => { fail = rej; });
+  timers.timers.shift()();
+  button().click();
+  await tick(); await tick();
+  const msg = 'Helper turned off. Run the helper again to start it.';
+  assert.equal(doc.getElementById('setup-message').textContent, msg);
+  fail(new TypeError('Failed to fetch'));
+  await tick(); await tick();
+  assert.equal(doc.getElementById('setup-message').textContent, msg);
+});
+
+test('turn off: failure reports the reason, re-enables the button and keeps polling', async () => {
+  const {doc, timers, counter, button} = await turnOffSetup({post: () => Promise.reject(new Error('boom'))});
+  button().click();
+  await tick(); await tick();
+  assert.equal(doc.getElementById('setup-message').textContent, "Couldn't turn off the helper: boom");
+  assert.equal(button().disabled, false);
+  const before = counter.state;
+  assert.ok(timers.timers.length >= 1);
+  timers.timers.shift()();
+  await tick();
+  assert.ok(counter.state > before);
+});
+
+const NEUTRAL_OFF = 'Helper turned off. It starts again at your next login if Start with computer is on.';
+async function followUpSetup({state = withAutostart(false), failFirstState = false} = {}) {
+  const doc = await page();
+  const timers = fakeTimers();
+  const counter = {state: 0};
+  const pendingPosts = {};
+  const api = {
+    state: () => { counter.state++; return failFirstState && counter.state === 1 ? Promise.reject(new Error('flaky')) : Promise.resolve(state); },
+    post: name => name === 'stop' ? Promise.resolve({ok: true}) : new Promise(r => { pendingPosts[name] = r; }),
+  };
+  startSetupPage(doc, api, timers);
+  await tick();
+  const toggle = () => {
+    const box = doc.querySelector('#autostart input[type="checkbox"]');
+    box.checked = !box.checked;
+    box.dispatchEvent(new doc.defaultView.Event('change', {bubbles: true}));
+  };
+  const turnOff = async () => { doc.querySelector('#turn-off button').click(); await tick(); await tick(); };
+  return {doc, timers, counter, pendingPosts, toggle, turnOff};
+}
+const msgOf = doc => doc.getElementById('setup-message').textContent;
+
+test('turn off: neutral message when the first state read failed (autostart unknown)', async () => {
+  const {doc, turnOff} = await followUpSetup({failFirstState: true});
+  await turnOff();
+  assert.equal(msgOf(doc), NEUTRAL_OFF);
+});
+
+test('turn off: neutral message when autostart was just toggled and no fresh state arrived', async () => {
+  const {doc, toggle, turnOff, pendingPosts} = await followUpSetup();
+  toggle();
+  await tick();
+  assert.ok(pendingPosts.autostart, 'autostart post is pending');
+  await turnOff();
+  assert.equal(msgOf(doc), NEUTRAL_OFF);
+});
+
+test('turn off: success makes every panel inert and focuses the status message', async () => {
+  const {doc, turnOff} = await followUpSetup();
+  await turnOff();
+  const panels = [...doc.querySelectorAll('main .panel')];
+  assert.equal(panels.length, 4);
+  for (const p of panels) assert.ok(p.inert === true || p.hasAttribute('inert'), 'panel is inert');
+  const msg = doc.getElementById('setup-message');
+  assert.equal(msg.getAttribute('tabindex'), '-1');
+  assert.equal(doc.activeElement, msg);
+});
+
+test('turn off: success scrolls the message into view once', async () => {
+  const {doc, turnOff} = await followUpSetup();
+  let scrolls = 0;
+  doc.getElementById('setup-message').scrollIntoView = () => { scrolls++; };
+  await turnOff();
+  assert.equal(scrolls, 1);
+});
+
+test('turn off: an action finishing after stop succeeded neither polls nor changes the message', async () => {
+  const {doc, toggle, turnOff, pendingPosts, counter, timers} = await followUpSetup({state: withAutostart(true)});
+  toggle();
+  await tick();
+  await turnOff();
+  const message = msgOf(doc);
+  assert.match(message, /^Helper turned off\./);
+  const before = counter.state;
+  pendingPosts.autostart({ok: true, message: 'done'});
+  await tick(); await tick();
+  assert.equal(counter.state, before);
+  assert.equal(msgOf(doc), message);
+  assert.equal(timers.timers.length, 0);
 });
 
 test('app: a display error is reported, polling carries on and the next tick renders', async () => {
