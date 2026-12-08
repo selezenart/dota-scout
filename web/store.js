@@ -42,6 +42,7 @@ export const store={
  selectedTeamIds:[],
  teamLoad:0,
  liveWatch:undefined,
+ helperAlertWatch:null,
  cupAccountVersion:0,
  homeTeamId:'',
  homeRoster:[],

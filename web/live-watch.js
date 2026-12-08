@@ -11,15 +11,27 @@ const VERSION=/^\d+\.\d+\.\d+$/;
 function helperLink(text,href){
  const a=el('a',text);a.href=href;a.target='_blank';a.rel='noopener noreferrer';return a;
 }
+const HELPER_MISSES_BEFORE_STOP=3; // consecutive misses after the helper has answered once
 function showHelperMissing(watch){
- watch.missing=true;
  const key=String(watch.update||'');
- if(watch.shownMissing===key&&watch.status.querySelector('a'))return; // unchanged: keep focus and avoid a re-announcement
+ if(watch.shownMissing===key&&watch.status.querySelector('.helper-alert'))return; // unchanged: keep focus and avoid a re-announcement
  watch.shownMissing=key;
- const parts=[el('span','Helper not running. '),helperLink('Get the helper',HELPER_GUIDE_URL),document.createTextNode(' '),helperLink('Open helper setup',LOCAL_HELPER_ORIGIN+'/')];
- if(watch.update)parts.push(el('span',' Helper update available (version '+watch.update+').'));
- parts.push(el('span',' Retrying…'));
- watch.status.replaceChildren(...parts);
+ const alert=el('span',null,'helper-alert');
+ const links=el('span',null,'helper-alert-links');
+ links.append(helperLink('Get the helper',HELPER_GUIDE_URL),document.createTextNode(' · '),helperLink('Open helper setup',LOCAL_HELPER_ORIGIN+'/'));
+ alert.append(el('strong','Helper not running.','helper-alert-title'),el('span','Start the helper on this computer, then try again.'),links);
+ if(watch.update)alert.append(el('span','Helper update available (version '+watch.update+').'));
+ watch.status.replaceChildren(alert);
+}
+// Stop polling and show the alert; the pending /status read may still add the update line.
+function stopHelperMissing(watch){
+ watch.missing=true;
+ clearTimeout(watch.timer);
+ watch.abort?.abort();
+ if(store.liveWatch===watch)store.liveWatch=null;
+ store.helperAlertWatch=watch; // only this watch's late /status may add the update line
+ watch.control.textContent='Detect live lineup';
+ showHelperMissing(watch);
 }
 // One /status read per watch; the version is shown only when it looks like x.y.z.
 async function readHelperUpdate(watch){
@@ -30,7 +42,7 @@ async function readHelperUpdate(watch){
   const response=await fetch(LOCAL_HELPER_ORIGIN+'/status',{signal:controller.signal,credentials:'omit',cache:'no-store'});
   if(!response.ok)return;
   const update=(await response.json())?.update;
-  if(typeof update==='string'&&VERSION.test(update)){watch.update=update;if(watch.missing&&store.liveWatch===watch)showHelperMissing(watch);}
+  if(typeof update==='string'&&VERSION.test(update)){watch.update=update;if(watch.missing&&!store.liveWatch&&store.helperAlertWatch===watch&&watch.status.querySelector('.helper-alert'))showHelperMissing(watch);}
  }catch{/* /status is optional */}finally{clearTimeout(timeout);}
 }
 export function stopLiveWatch() {
@@ -52,7 +64,7 @@ export async function checkLiveWatch(watch) {
  try {
   const response=await fetch(LOCAL_HELPER_ORIGIN+'/live-roster',{signal:controller.signal,credentials:'omit',cache:'no-store'});
   if(!response.ok)throw Error('The helper did not accept the connection.');
-  watch.missing=false;watch.shownMissing=null;
+  watch.connected=true;watch.misses=0;
   const data=await response.json();
   if(store.liveWatch!==watch||watch.generation!==store.generation)return;
   const lineup=data.status==='ready'&&liveLineup(data);
@@ -97,7 +109,10 @@ export async function checkLiveWatch(watch) {
   notice(watch.status.textContent);
  }catch{
   if(store.liveWatch!==watch)return;
-  showHelperMissing(watch);
+  watch.misses=(watch.misses||0)+1;
+  if(!watch.connected||watch.misses>=HELPER_MISSES_BEFORE_STOP){stopHelperMissing(watch);return;}
+  const lost='Lost contact with the helper. Retrying…';
+  if(watch.status.textContent!==lost)watch.status.textContent=lost; // unchanged: no re-announcement
   retry();
  }finally{clearTimeout(timeout);}
 }
