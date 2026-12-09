@@ -24,7 +24,10 @@ test('vite serves web/public from the site root', async () => {
 test('vercel.json serves the install scripts as UTF-8 text', async () => {
   const {headers} = JSON.parse(await readFile('vercel.json', 'utf8'));
   const rule = source => ({source, headers: [{key: 'Content-Type', value: 'text/plain; charset=utf-8'}]});
-  assert.deepEqual(headers, [rule('/install.sh'), rule('/install.ps1')]);
+  // Other rules (security headers for every path) may sit alongside these two.
+  for (const script of ['/install.sh', '/install.ps1']) {
+    assert.deepEqual(headers.find(h => h.source === script), rule(script));
+  }
 });
 
 test('every web runtime file is included in the Vercel upload allowlist', async () => {
