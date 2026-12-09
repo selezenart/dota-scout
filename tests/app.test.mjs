@@ -57,6 +57,34 @@ test('DOM integration stages and confirms manually, undoes, resets and renders 2
  await click(q('reset-draft'));assert.match(q('turn-progress').textContent,/0 \/ 24/);dom.window.close();
 });
 
+test('keyboard undo needs a second press, so a stray Ctrl+Z never rewinds the shared draft',async()=>{
+ const js=await boardCode();
+ const dom=boardWindow('?demo');const w=dom.window;
+ w.fetch=async()=>{throw Error('Offline test');};w.setInterval=()=>0;w.confirm=()=>true;stubDialogs(w);
+ w.eval(js);await flush();
+ const q=id=>w.document.getElementById(id),click=async node=>{node.click();await flush();};
+ let now=1_000_000;w.Date.now=()=>now;
+ const ctrlZ=async(opts={})=>{const e=new w.KeyboardEvent('keydown',{key:'z',ctrlKey:true,bubbles:true,cancelable:true,...opts});w.document.body.dispatchEvent(e);await flush();return e;};
+ await click(q('hero-groups').querySelector('.hero-tile:not(:disabled)'));await click(q('suggestions').querySelector('button.primary'));
+ assert.match(q('turn-progress').textContent,/1 \/ 24/);
+ const first=await ctrlZ();
+ assert.equal(first.defaultPrevented,true,'the browser undo is still suppressed');
+ assert.match(q('turn-progress').textContent,/1 \/ 24/,'one press changes nothing');
+ assert.match(q('notice').textContent,/again to undo/i);
+ now+=5000;await ctrlZ();
+ assert.match(q('turn-progress').textContent,/1 \/ 24/,'a press long after the first starts over');
+ now+=1000;await ctrlZ({ctrlKey:false,metaKey:true});
+ assert.match(q('turn-progress').textContent,/0 \/ 24/,'a quick second press undoes');
+ assert.doesNotMatch(q('notice').textContent,/again to undo/i);
+ await click(q('hero-groups').querySelector('.hero-tile:not(:disabled)'));await click(q('suggestions').querySelector('button.primary'));
+ await ctrlZ();
+ await click(q('hero-groups').querySelector('.hero-tile:not(:disabled)'));await click(q('suggestions').querySelector('button.primary'));
+ assert.match(q('turn-progress').textContent,/2 \/ 24/);
+ now+=500;await ctrlZ();
+ assert.match(q('turn-progress').textContent,/2 \/ 24/,'a new action between presses re-arms instead of undoing it');
+ assert.match(q('notice').textContent,/again to undo/i);
+ await click(q('undo'));await click(q('undo'));assert.match(q('turn-progress').textContent,/0 \/ 24/,'the Undo button still works in one click');
+});
 test('shared controller confirms ownership, refetches conflicts without replay and clears on signout',async()=>{
  const code=await boardCode({'/web/backend.js':BACKEND_STUB});
  const dom=boardWindow('?draft=aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),w=dom.window;
