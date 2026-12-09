@@ -1,6 +1,8 @@
 // Real Postgres (PGlite, in-process WASM) with the Supabase pieces our migrations rely on:
 // the anon/authenticated/service_role roles, Supabase's default grants, auth.users and auth.uid().
 // Every migration in supabase/migrations is applied in order, so tests run against the final schema.
+// Not modelled: hosted `postgres` is not a superuser, the `extensions` schema, and the `authenticator`
+// role switch. Migrations touching extensions or object ownership still need the live check in AGENTS.md.
 import { PGlite } from '@electric-sql/pglite';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';

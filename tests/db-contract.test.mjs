@@ -19,7 +19,11 @@ function rpcNamesInBackend() {
   const src = readFileSync(new URL('../web/backend.js', import.meta.url), 'utf8');
   const names = new Set();
   for (const m of src.matchAll(/\b(?:rpc|accountRpc)\(\s*([^,)]*?)\s*[,)]/g)) {
-    for (const q of m[1].matchAll(/'([a-z_]+)'/g)) names.add(q[1]);
+    const quoted = [...m[1].matchAll(/'([a-z_]+)'/g)].map(q => q[1]);
+    // The two wrappers forward their `name` parameter; every other call must spell the name out,
+    // otherwise this test could not know which function it reaches.
+    if (!quoted.length && m[1] !== 'name') throw new Error(`RPC name is not a string literal: ${m[0]}`);
+    quoted.forEach(n => names.add(n));
   }
   return names;
 }

@@ -131,6 +131,9 @@ test('db: one drafter at a time, followers are read-only, owner can reassign', a
   assert.equal(draft.drafter_user_id, null);
 });
 
+// PGlite has one connection, so these two requests run one after the other. This proves the
+// revision check and the single winner; the `for update` lock under truly parallel connections
+// is still covered by the live two-session check in AGENTS.md.
 test('db: two claims on the same revision — the second is a revision conflict', async () => {
   const { owner, team, members: [alice, bob] } = await teamWith(2);
   const created = await db.call(owner, 'create_team_draft', { target_team: team.id });
@@ -162,6 +165,24 @@ test('db: stale revisions and invalid draft states are rejected without changing
   const [row] = await db.query(owner, 'select revision, state from public.team_drafts where id = $1', [draft.id]);
   assert.equal(row.revision, draft.revision);
   assert.deepEqual(row.state.actions, [draftAction(0, 1)]);
+});
+
+test('db: profiles — own row is writable, teammates can read it, outsiders cannot', async () => {
+  const { owner, members: [alice] } = await teamWith(1);
+  const outsider = await db.addUser();
+  // Same statement shape as backend.saveProfile: upsert on user_id.
+  const upsert = (who, userId, name) => db.query(who, `
+    insert into public.player_profiles(user_id, display_name) values ($1, $2)
+    on conflict (user_id) do update set display_name = excluded.display_name, updated_at = now()
+    returning user_id, display_name`, [userId, name]);
+  assert.deepEqual(await upsert(alice, alice, 'Alice'), [{ user_id: alice, display_name: 'Alice' }]);
+  assert.deepEqual(await upsert(alice, alice, 'Alice 2'), [{ user_id: alice, display_name: 'Alice 2' }]);
+  await rejectsWith(upsert(alice, owner, 'Not Alice'), '42501');
+  assert.deepEqual(await db.query(alice, `update public.player_profiles set display_name = 'x' where user_id = $1 returning 1`, [owner]), []);
+  await rejectsWith(upsert(null, alice, 'anon'), '42501');
+
+  assert.equal((await db.query(owner, 'select display_name from public.player_profiles where user_id = $1', [alice]))[0]?.display_name, 'Alice 2');
+  assert.deepEqual(await db.query(outsider, 'select * from public.player_profiles where user_id = $1', [alice]), []);
 });
 
 test('db: removing a member rotates the invite and cuts their access', async () => {
