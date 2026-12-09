@@ -104,6 +104,12 @@ supabase db push --remote=cxawsjcmqajdyhrjrypn --dry-run   # prod
 supabase db push --remote=cxawsjcmqajdyhrjrypn
 ```
 
+Before pushing a migration, `npm test` already runs it: `tests/db-harness.js` applies every file in `supabase/migrations/` to an in-memory Postgres (PGlite) with Supabase's roles, default grants and `auth.uid()`. Then:
+- `tests/db-rpc.test.mjs` calls the RPCs as owner, member, outsider and anon. It covers access rules, drafter claims, stale revisions, invites and the allowed grants.
+- `tests/db-contract.test.mjs` runs the real `web/backend.js` against that schema, so a renamed function or argument fails locally.
+
+When a migration intentionally changes grants or access rules, update those tests in the same PR.
+
 Rules:
 - New migration = new file with the next number (`015_…sql`). Never edit an applied migration; add a new one.
 - Use `--include-all` only when an older-numbered file is intentionally still pending.
