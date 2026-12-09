@@ -34,7 +34,7 @@ test('limits: a user belongs to at most 20 teams; rejoining a team they are in s
 test('limits: a team has at most 15 members', async () => {
   const team = await newTeam(await db.addUser());
   for (let i = 0; i < 14; i++) await db.call(await db.addUser(), 'join_scout_team', { invite_token: team.invite_code });
-  await limitHit(db.call(await db.addUser(), 'join_scout_team', { invite_token: team.invite_code }), /at most 15 members/);
+  await limitHit(db.call(await db.addUser(), 'join_scout_team', { invite_token: team.invite_code }), /team is full \(15 members\)/);
 });
 
 test('limits: a team keeps at most 100 drafts, finished ones are cleared first', async () => {
@@ -44,12 +44,16 @@ test('limits: a team keeps at most 100 drafts, finished ones are cleared first',
   for (let i = 0; i < 100; i++) drafts.push(await db.call(owner, 'create_team_draft', { target_team: team.id }));
   await limitHit(db.call(owner, 'create_team_draft', { target_team: team.id }), /at most 100 drafts/);
 
-  // Archive the five oldest: the next draft clears exactly what is needed, oldest first.
-  await db.db.query(`update public.team_drafts set status = 'archived' where id = any($1)`, [drafts.slice(0, 5).map(d => d.id)]);
+  // Oldest is completed, a newer one archived: the archived one goes first, history is kept longer.
+  await db.db.query(`update public.team_drafts set status = 'completed' where id = $1`, [drafts[0].id]);
+  await db.db.query(`update public.team_drafts set status = 'archived' where id = $1`, [drafts[3].id]);
   const fresh = await db.call(owner, 'create_team_draft', { target_team: team.id });
   assert.ok(fresh.id);
   assert.equal(await count('select count(*)::int as n from public.team_drafts where team_id = $1', [team.id]), 100);
-  assert.equal(await count('select count(*)::int as n from public.team_drafts where id = $1', [drafts[0].id]), 0);
+  assert.equal(await count('select count(*)::int as n from public.team_drafts where id = $1', [drafts[3].id]), 0, 'archived cleared first');
+  assert.equal(await count('select count(*)::int as n from public.team_drafts where id = $1', [drafts[0].id]), 1, 'completed kept while archived remain');
+  await db.call(owner, 'create_team_draft', { target_team: team.id });
+  assert.equal(await count('select count(*)::int as n from public.team_drafts where id = $1', [drafts[0].id]), 0, 'then the oldest completed');
   assert.equal(await count('select count(*)::int as n from public.team_drafts where id = $1', [drafts[5].id]), 1, 'active drafts are kept');
 });
 

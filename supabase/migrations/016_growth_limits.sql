@@ -2,7 +2,7 @@
 -- team-image suggestions. Limits raise SQLSTATE 54000 (program_limit_exceeded).
 --   * a user owns at most 10 teams and belongs to at most 20
 --   * a team has at most 15 members and keeps at most 100 drafts
---     (finished/archived drafts are cleared oldest-first to make room; active ones never are)
+--     (archived drafts are cleared first, then completed ones, oldest first; active ones never are)
 --   * a team keeps its newest 30 image suggestions, plus the image it currently uses
 -- Same signatures as before, so existing grants stay in place.
 -- A per-user advisory lock serializes one user's own create/join calls, so two parallel
@@ -42,7 +42,7 @@ begin
       raise exception 'You can be in at most 20 teams. Leave one first.' using errcode='54000';
     end if;
     if (select count(*) from public.team_members where team_id = target) >= 15 then
-      raise exception 'This team already has at most 15 members. Ask the captain to remove someone.' using errcode='54000';
+      raise exception 'This team is full (15 members). Ask the captain to remove someone.' using errcode='54000';
     end if;
     insert into public.team_members(team_id,user_id) values(target,auth.uid()) on conflict do nothing;
   end if;
@@ -62,7 +62,7 @@ begin
     delete from public.team_drafts where id in (
       select id from public.team_drafts
       where team_id = target_team and status in ('completed','archived')
-      order by updated_at asc, created_at asc
+      order by (status = 'archived') desc, updated_at asc, created_at asc
       limit existing - 99);
     if (select count(*) from public.team_drafts where team_id = target_team) >= 100 then
       raise exception 'A team keeps at most 100 drafts. Finish or archive old drafts first.' using errcode='54000';
