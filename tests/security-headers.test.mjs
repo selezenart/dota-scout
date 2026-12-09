@@ -36,13 +36,18 @@ test('security headers: scripts are self plus the exact hash of each inline page
   assert.ok(scripts.includes("'self'"));
   assert.ok(!scripts.includes("'unsafe-inline'") && !scripts.includes("'unsafe-eval'"), 'no unsafe script sources');
   const pages = readdirSync(new URL('../web/', import.meta.url)).filter(f => f.endsWith('.html'));
+  const needed = new Set();
   for (const page of pages) {
     const html = readFileSync(new URL(`../web/${page}`, import.meta.url), 'utf8');
-    for (const [, body] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+    // Any <script> without src is inline, whatever its other attributes.
+    for (const [, body] of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) {
       const hash = `'sha256-${createHash('sha256').update(body).digest('base64')}'`;
       assert.ok(scripts.includes(hash), `${page} inline script changed: put ${hash} in vercel.json script-src`);
+      needed.add(hash);
     }
   }
+  const listed = scripts.filter(s => s.startsWith("'sha256-"));
+  assert.deepEqual(listed.filter(h => !needed.has(h)), [], 'remove stale script hashes from vercel.json');
 });
 
 test('security headers: CSP allows the hosts the app talks to, and nothing broader', () => {
@@ -53,6 +58,7 @@ test('security headers: CSP allows the hosts the app talks to, and nothing broad
   }
   assert.ok((p['img-src'] || []).includes(new URL(HERO_PORTRAIT_BASE).origin), 'img-src needs the hero image CDN');
   assert.ok((p['img-src'] || []).includes('data:'), 'img-src needs data: for team images');
+  assert.ok((p['img-src'] || []).includes('blob:'), 'img-src needs blob: for team image previews');
   for (const [name, values] of Object.entries(p)) {
     assert.ok(!values.some(v => v === '*' || v === 'https:' || v === 'http:'), `${name} must not allow any host`);
   }
