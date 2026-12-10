@@ -57,6 +57,10 @@ test('setup tabs: each header button opens its own tab, arrows move between tabs
   tabs[0].dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'End',bubbles:true}));
   assert.deepEqual(panels(),['settings']);
   await h.click(tabs[1]);assert.deepEqual(panels(),['scouting'],'clicking a tab switches');
+  // "Add enemy" on the board always lands on Scouting, whatever tab was last used.
+  await h.click(tabs[2]);dialog.close();
+  await h.click(h.q('draft-view').querySelector('.seat-add-enemy'));
+  assert.deepEqual(panels(),['scouting'],'Add enemy opens Scouting');
  }finally{h.dom.window.close();}
 });
 
