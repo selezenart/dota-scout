@@ -8,6 +8,8 @@
 -- memberships, profile and Battle Cup signups are removed; drafter seats, suggestion authors,
 -- sightings and scouted matches keep their rows with the user set to null.
 -- Lock order matches the other team functions: invite, then team.
+-- A handover may leave the successor owning more than the 10-team cap from 016: the cap
+-- limits creating teams, and refusing here would block the account deletion.
 create or replace function public.release_account_for_deletion(target_user uuid)
 returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
 declare team uuid; successor uuid; transferred uuid[] := '{}'; deleted uuid[] := '{}';
