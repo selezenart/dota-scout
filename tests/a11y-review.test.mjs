@@ -60,3 +60,14 @@ test('a11y: readable badges, visible off-pool heroes, touch-size rows, no keyboa
  assert.match(coarse,/\.tree-row[^{]*\{[^}]*min-height:\s*(3[2-9]|4\d)px/);
  assert.match(coarse,/\.position-auto[^{]*\{[^}]*min-height:\s*(3[2-9]|4\d)px/);
 });
+
+test('a11y: profile extras put space between each label and its field, so the focus ring never covers the label', async () => {
+ const styles=await readFile('web/styles.css','utf8');
+ // "#profile-content label {display:block}" outranks class-only rules, so the fix must use the same id.
+ const rule=styles.match(/#profile-content \.profile-extras label\s*\{([^}]*)\}/);
+ assert.ok(rule,'rule with #profile-content specificity');
+ assert.match(rule[1],/display:\s*grid/);
+ const gap=+(rule[1].match(/gap:\s*(\d+)px/)||[])[1];
+ assert.ok(gap>=8,'at least 8px: 2px ring + 3px offset + clear space');
+});
+

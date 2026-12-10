@@ -2832,6 +2832,14 @@ label.auth-field {
   font-size: var(--text-sm);
 }
 
+/* Same specificity as "#profile-content label" (display: block), so it applies: the gap leaves
+   room for the field's focus ring (2px + 3px offset) below the label text. */
+#profile-content .profile-extras label {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .profile-extras textarea {
   min-height: 65px;
 }
