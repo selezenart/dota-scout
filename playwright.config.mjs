@@ -14,5 +14,5 @@ export default defineConfig({
     {name: 'desktop', use: {...devices['Desktop Chrome']}},
     {name: 'phone', use: {...devices['Pixel 7']}},
   ],
-  webServer: {command: 'node scripts/serve-dist.mjs 4400', url: 'http://127.0.0.1:4400', reuseExistingServer: !process.env.CI},
+  webServer: {command: 'node scripts/serve-dist.mjs 4400', url: 'http://127.0.0.1:4400', reuseExistingServer: false},
 });

@@ -15,7 +15,9 @@ const types = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const matches = (source, path) => source === '/(.*)' || source === path;
 
 createServer((req, res) => {
-  const path = decodeURIComponent(new URL(req.url, 'http://local').pathname);
+  let path;
+  try { path = decodeURIComponent(new URL(req.url, 'http://local').pathname); }
+  catch { res.statusCode = 400; return res.end('Bad request'); }
   for (const rule of config.headers || []) if (matches(rule.source, path)) for (const h of rule.headers) res.setHeader(h.key, h.value);
   if (path.startsWith('/api/')) { res.statusCode = 404; res.setHeader('Content-Type', 'application/json'); return res.end('{}'); }
   let file = normalize(join(root, path === '/' ? 'index.html' : path));
