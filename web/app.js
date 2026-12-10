@@ -229,7 +229,7 @@ else if(!demo)void (async()=>{
   if(!config.url||!config.anonKey){welcome.setConnection('unavailable');return;}
  }
   store.steamEnabled=config.steamAuth===true;
-  store.googleEnabled=config.googleAuth===true;
+  store.googleEnabled=typeof config.googleAuth==='boolean'?config.googleAuth:null;
   store.backend=createBackend({supabaseUrl:config.url,supabaseAnonKey:config.anonKey,googleClientId:config.googleClientId||''});
  if(store.teamInvitation&&!store.user&&$('team-invite-heading'))showTeamInvitation(true);
  if(urlParams().has('steam-error')){
@@ -256,7 +256,7 @@ else if(!demo)void (async()=>{
  if(inlined)void fetch('/api/config',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(fresh=>{
   if(!fresh?.url)return;
   store.steamEnabled=fresh.steamAuth===true;
-  store.googleEnabled=fresh.googleAuth===true;
+  if(typeof fresh.googleAuth==='boolean')store.googleEnabled=fresh.googleAuth;
   welcome.setConnection('available');
  }).catch(()=>{});
  }catch{welcome.setConnection('unavailable');notice('Sign-in service unavailable. Local practice remains available.');}
