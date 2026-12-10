@@ -63,7 +63,7 @@ $('hero-search').oninput=searchHeroes;
 $('claim-drafter').onclick=safe(()=>mutate('claim'));
 $('release-drafter').onclick=safe(()=>mutate('release'));
 $('undo').onclick=safe(()=>mutate('undo'));
-if(/Mac|iPhone|iPad/.test(navigator.platform||''))$('undo').querySelector('kbd').textContent='⌘ Z';
+if(/Mac|iPhone|iPad/.test(navigator.platform||'')){const kbd=$('undo')?.querySelector('kbd');if(kbd)kbd.textContent='⌘ Z';}
 $('first-pick').onchange=safe(()=>mutate('set_state',{firstPick:$('first-pick').checked}));
 $('reset-draft').onclick=safe(async()=>{if(confirm('Reset all draft actions?'))await mutate('reset');});
 
