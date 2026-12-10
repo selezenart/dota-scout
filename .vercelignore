@@ -39,6 +39,7 @@
 !web/signup-progress.js
 !web/team-identity.js
 !web/team-invite.js
+!web/team-actions.js
 !web/welcome.js
 !web/data.js
 !web/demo.js

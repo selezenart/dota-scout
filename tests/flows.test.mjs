@@ -277,11 +277,10 @@ test('local profile and first-pick choice survive reload; scouting retains parti
 });
 
 test('team creation and joining preserve an explicit roster selection when creating shared draft',async()=>{
- let teams=[],created,joined;const roster=[{userId:'owner',displayName:'Captain',availability:'available'},{userId:'sub',displayName:'Substitute',availability:'available'},{userId:'away',displayName:'Absent',availability:'unavailable'}];
+ let teams=[{id:'team',name:'Five',owner_user_id:'owner'}],created;const roster=[{userId:'owner',displayName:'Captain',availability:'available'},{userId:'sub',displayName:'Substitute',availability:'available'},{userId:'away',displayName:'Absent',availability:'unavailable'}];
  const backend=accountBackend({listTeams:async()=>teams,createTeam:async name=>{teams=[{id:'team',name,owner_user_id:'owner'}];return teams[0];},joinTeam:async code=>{joined=code;return teams[0];},loadRoster:async()=>roster,createDraft:async(id,state)=>{created=structuredClone(state);return {id:draftId};},getDraft:async()=>({id:draftId,team_id:'team',revision:0,state:created})});
  const h=await harness({backend});try{
- await h.click(h.q('setup-button'));const manual=h.w.document.querySelector('[data-manual-entry]');const named=label=>[...manual.querySelectorAll('label')].find(l=>l.textContent.startsWith(label)).querySelector('input');named('New team name').value='Five';await h.click(h.button('Create team'));assert.equal(h.q('create-session').disabled,false);
- named('Team invitation code').value='invite-code';await h.click(h.button('Join team'));assert.equal(joined,'invite-code');
+ await h.click(h.q('setup-button'));const manual=h.w.document.querySelector('[data-manual-entry]');assert.equal(h.q('create-session').disabled,false);
  const checks=[...manual.querySelectorAll('.team-management input[type=checkbox]')];assert.deepEqual(checks.map(c=>c.checked),[true,true,false]);checks[1].click();checks[2].click();await h.click(h.q('create-session'));
  assert.deepEqual(created.roster.map(p=>p.id),['owner','away']);assert.equal(h.q('session-code').textContent,'aaaaaaaa');
  }finally{h.dom.window.close();}
@@ -592,7 +591,7 @@ test('authenticated home centers the captain and offers identity editing only to
  const solo=await harness({query:'',backend:accountBackend()});
  try{
   assert.equal(solo.q('team-home').querySelectorAll('.team-home-card').length,1);
-  assert.match(solo.q('team-home').textContent,/Create or join a team/);
+  assert.ok(solo.q('team-home').querySelector('.team-home-start'),'a player without a team can create or join one right here');
  }finally{solo.w.close();}
 });
 
@@ -717,40 +716,57 @@ test('only the captain sees Renew link and a renewal finishing after an account 
  }finally{h.w.close();}
 });
 
-test('team page: creating a first team from the Team page shows that team behind the dialog',async()=>{
+test('team page: a player with no team creates one right on the Team page',async()=>{
  let teams=[];
  const h=await harness({query:'',backend:accountBackend({
   listTeams:async()=>teams,
   loadRoster:async()=>[{userId:'owner',displayName:'Captain'}],
-  createTeam:async name=>{const team={id:'team',name,owner_user_id:'owner',invite_code:'a'.repeat(64),invite_expires_at:new Date(Date.now()+864e5).toISOString()};teams=[team];return team;},
+  createTeam:async name=>{const team={id:'team',name:name.trim(),owner_user_id:'owner',invite_code:'a'.repeat(64),invite_expires_at:new Date(Date.now()+864e5).toISOString()};teams=[team];return team;},
  })});
  try{
+  const home=h.q('team-home');
   assert.equal(h.q('team-title').textContent,'Your player home');
-  await h.click(h.button('Create or join a team',h.q('team-home')));
-  const dialog=h.q('session-dialog');
-  const name=[...dialog.querySelectorAll('label')].find(l=>/New team name/.test(l.textContent)).querySelector('input');
-  name.value='Night Shift';
-  await h.click(h.button('Create team',dialog));await flush();
-  assert.equal(h.q('team-title').textContent,'Night Shift','the Team page switched to the new team');
-  assert.deepEqual([...dialog.querySelectorAll('[role=tabpanel]')].filter(p=>!p.hidden).map(p=>p.dataset.setupPanel),['settings'],'the redraw after Create team stays on Draft settings');
-  assert.ok(h.q('team-home').querySelector('.team-home-invite'),'and offers its invite link');
+  const start=home.querySelector('.team-home-start');assert.ok(start,'create and join are on the Team page');
+  assert.equal(start.closest('details'),null,'shown openly when there is no team');
+  [...start.querySelectorAll('label')].find(l=>/Team name/.test(l.textContent)).querySelector('input').value='  Night Shift ';
+  await h.click(h.button('Create team',start));await flush();
+  assert.equal(h.q('team-title').textContent,'Night Shift');
+  assert.ok(h.q('team-home').querySelector('.team-home-invite'),'the new owner can invite right away');
+  assert.equal(h.q('session-dialog').open,false,'Setup never opened');
+  assert.match(h.q('notice').textContent,/Created team Night Shift/);
  }finally{h.dom.window.close();}
 });
-test('team page: creating another team keeps the Team page on the team already shown',async()=>{
- const first={id:'first',name:'First Five',owner_user_id:'owner'};
- let teams=[first];
+test('team page: a player joins another team by pasting an invite link',async()=>{
+ const first={id:'first',name:'First Five',owner_user_id:'owner'},second={id:'second',name:'Second Five',owner_user_id:'captain'};
+ const code='b'.repeat(64);let teams=[first],joined;
  const h=await harness({query:'',backend:accountBackend({
   listTeams:async()=>teams,
-  loadRoster:async()=>[{userId:'owner',displayName:'Captain'}],
-  createTeam:async name=>{const team={id:'second',name,owner_user_id:'owner'};teams=[first,team];return team;},
+  loadRoster:async()=>[{userId:'owner',displayName:'Me'}],
+  joinTeam:async(token,account)=>{joined=[token,account];teams=[first,second];return second;},
  })});
  try{
   assert.equal(h.q('team-title').textContent,'First Five');
+  const panel=h.q('team-home').querySelector('details.team-home-start-panel');
+  assert.ok(panel,'tucked into a panel when the player already has a team');
+  assert.match(panel.querySelector('summary').textContent,/Create or join another team/);
+  panel.open=true;
+  [...panel.querySelectorAll('label')].find(l=>/Invite link or code/.test(l.textContent)).querySelector('input').value='https://board.example/#invite='+code;
+  await h.click(h.button('Join team',panel));await flush();
+  assert.deepEqual(joined,[code,'owner'],'joins as the signed-in account with the code from the link');
+  assert.equal(h.q('team-title').textContent,'Second Five');
+  assert.match(h.q('notice').textContent,/Joined Second Five/);
+ }finally{h.dom.window.close();}
+});
+test('setup: Draft settings no longer holds team create and join, and links to the Team page',async()=>{
+ const h=await harness({query:'',backend:accountBackend({listTeams:async()=>[{id:'team',name:'Night Shift',owner_user_id:'owner'}],loadRoster:async()=>[]})});
+ try{
   await h.click(h.q('setup-button'));
   const dialog=h.q('session-dialog');
-  [...dialog.querySelectorAll('label')].find(l=>/New team name/.test(l.textContent)).querySelector('input').value='Second Five';
-  await h.click(h.button('Create team',dialog));await flush();
-  assert.equal(h.q('team-title').textContent,'First Five');
+  assert.equal([...dialog.querySelectorAll('label')].some(l=>/New team name|Team invitation code/.test(l.textContent)),false);
+  await h.click(h.button('Create or join a team',dialog));await flush();
+  assert.equal(dialog.open,false);
+  assert.equal(h.q('team-view').hidden,false);
+  assert.ok(h.q('team-home').querySelector('.team-home-start'));
  }finally{h.dom.window.close();}
 });
 test('team page: the owner copies and renews the invite link without opening Setup',async()=>{
