@@ -120,6 +120,6 @@ export function renderRoster(){
  if(!root.children.length){
   root.append(el('p','Your team starts here. Add your profile or invite teammates from Setup.'));
   button('Edit my profile',()=>ui.profileDialog(),root,'primary');
-  button('Invite or import players',ui.lobby,root);
+  button('Invite or import players',()=>ui.lobby('settings'),root);
  }
 }

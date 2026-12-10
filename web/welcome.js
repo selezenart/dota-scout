@@ -9,17 +9,17 @@ export function createWelcome({getBackend,steamEnabled,googleEnabled,onSession,o
   const label=document.createElement('span');label.textContent='Continue with Google';button.append(icon,label);
   const hint=document.createElement('p');hint.className='google-auth-hint';hint.textContent='Google sign-in is being set up. Use Steam or email for now.';
   const error=document.createElement('p');error.className='auth-message';error.setAttribute('role','status');error.setAttribute('aria-live','polite');error.hidden=true;
-  button.disabled=!googleEnabled?.();hint.hidden=!button.disabled;
+  button.disabled=googleEnabled?.()!==true;hint.hidden=googleEnabled?.()!==false;
   button.onclick=async()=>{
    if(busy||button.disabled)return;const backend=getBackend();if(!backend)return;
    busy=true;button.disabled=true;button.setAttribute('aria-busy','true');label.textContent='Opening Google…';error.hidden=true;
    try{try{sessionStorage.setItem(OAUTH_PROVIDER_KEY,'google');}catch{}await backend.signInGoogle();}
    catch{try{sessionStorage.removeItem(OAUTH_PROVIDER_KEY);}catch{}error.textContent='Google sign-in could not start. Try again, or use Steam or email.';error.hidden=false;}
-   finally{busy=false;button.disabled=!googleEnabled?.();button.removeAttribute('aria-busy');label.textContent='Continue with Google';}
+   finally{busy=false;button.disabled=googleEnabled?.()!==true;button.removeAttribute('aria-busy');label.textContent='Continue with Google';}
   };
   wrap.append(button,hint,error);return wrap;
  }
- function refreshGoogle(){for(const wrap of $('welcome-auth')?.querySelectorAll('.google-auth')||[]){if(!busy){wrap.querySelector('button').disabled=!googleEnabled?.();wrap.querySelector('.google-auth-hint').hidden=!!googleEnabled?.();}}}
+ function refreshGoogle(){for(const wrap of $('welcome-auth')?.querySelectorAll('.google-auth')||[]){if(!busy){wrap.querySelector('button').disabled=googleEnabled?.()!==true;wrap.querySelector('.google-auth-hint').hidden=googleEnabled?.()!==false;}}}
  function steamLink(){
   const link=document.createElement('a');link.href='/api/steam';link.className='steam-auth-link';
   const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('aria-hidden','true');icon.setAttribute('focusable','false');
@@ -85,13 +85,14 @@ export function createWelcome({getBackend,steamEnabled,googleEnabled,onSession,o
    const address=email?.value.trim();
    const controls=[...f.querySelectorAll('button,input')];
    busy=true;
+   for(const input of [email,password].filter(Boolean))input.removeAttribute('aria-invalid');
    controls.forEach(control=>control.disabled=true);
    actions.setAttribute('aria-busy','true');
    submit.dataset.loading='true';
    submit.textContent={signin:'Signing in…',register:'Creating account…',recover:'Requesting reset…',update:'Saving password…'}[mode];
    message.dataset.state='loading';
    message.textContent=submit.textContent;
-   let confirmation=false;
+   let confirmation=false,failed=false;
    try{
     if(mode==='recover'){
      await backend.recoverPassword(address,new URL('/',location.origin).href);
@@ -132,6 +133,7 @@ export function createWelcome({getBackend,steamEnabled,googleEnabled,onSession,o
      }
     }
    }catch(error){
+    failed=true;
     message.dataset.state='error';
     message.textContent=error.code==='email_not_confirmed'
      ? `Confirm the email for ${address} before signing in. If you already clicked the link, try signing in again.`
@@ -141,6 +143,16 @@ export function createWelcome({getBackend,steamEnabled,googleEnabled,onSession,o
     actions.removeAttribute('aria-busy');
     delete submit.dataset.loading;
     if(!confirmation){submit.textContent=heading.textContent;controls.forEach(control=>control.disabled=false);refreshGoogle();}
+    // Point assistive tech at the error and put the user back in the form.
+    if(failed){
+     message.id||=`auth-message-${mode}`;
+     for(const input of [email,password].filter(Boolean)){
+      input.setAttribute('aria-invalid','true');
+      const ids=(input.getAttribute('aria-describedby')||'').split(' ').filter(Boolean);
+      if(!ids.includes(message.id))input.setAttribute('aria-describedby',[...ids,message.id].join(' '));
+     }
+     (password||email)?.focus();
+    }
    }
   };
  }

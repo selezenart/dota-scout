@@ -62,7 +62,7 @@
       <div id="welcome-auth" class="welcome-auth" hidden></div>
       <div class="welcome-hero">
         <div class="welcome-copy">
-          <p class="eyebrow">Dota 2 · Captain’s mode</p>
+          <p class="eyebrow">Dota 2 · Captain’s Mode</p>
           <h1 id="welcome-title">Your team.<br /><em>Your draft.</em></h1>
           <p class="welcome-lede">Pick with your team in mind.</p>
           <p class="welcome-description">
@@ -90,7 +90,7 @@
               >explore a sample draft <span aria-hidden="true">→</span></a
             >
             with sample data.<br /><a href="?demo&amp;player">Watch a draft as a player →</a>
-            <br /><a href="?onboarding-demo">Try the friend onboarding demo →</a>
+            <br /><a href="?onboarding-demo">See how joining a friend’s team works →</a>
           </p>
         </div>
         <figure class="sample-draft" aria-labelledby="sample-caption">
@@ -258,20 +258,23 @@
             aria-haspopup="dialog"
             aria-controls="session-dialog"
           >
-            Source &amp; connection
+            Connection &amp; helper
           </button>
           <div class="session-code-wrap">
             <span id="session-code" aria-label="Session code"></span
             ><button id="copy-session" type="button" disabled>Copy link</button>
           </div>
-          <button
-            id="setup-button"
-            type="button"
-            aria-haspopup="dialog"
-            aria-controls="session-dialog"
-          >
-            Setup
-          </button>
+          <div class="setup-buttons" role="group" aria-label="Setup">
+            <button id="session-button" type="button" aria-haspopup="dialog" aria-controls="session-dialog" data-setup-tab="session">
+              Session
+            </button>
+            <button id="scouting-button" type="button" aria-haspopup="dialog" aria-controls="session-dialog" data-setup-tab="scouting">
+              Scouting
+            </button>
+            <button id="setup-button" type="button" aria-haspopup="dialog" aria-controls="session-dialog" data-setup-tab="settings">
+              Draft settings
+            </button>
+          </div>
           <button
             id="profile-button"
             type="button"
@@ -330,12 +333,12 @@
               </ol>
             </div>
             <div class="turn-heading">
-              <span class="eyebrow">Captain’s mode</span>
+              <span class="eyebrow">Captain’s Mode</span>
               <h1 id="turn-label">Draft board</h1>
               <p id="turn-progress" aria-live="polite" aria-atomic="true">
                 Awaiting draft state
               </p>
-              <button id="undo" type="button" disabled>
+              <button id="undo" type="button" title="Undo the last action. Shortcut: press Ctrl+Z (⌘Z on Mac) twice." disabled>
                 <span aria-hidden="true">↶</span> Undo <kbd>Ctrl Z</kbd>
               </button>
             </div>
@@ -440,6 +443,7 @@
               <p id="search-help" class="search-help">
                 ↑ ↓ Select <span>Enter Select hero</span><span>Esc Clear</span>
               </p>
+              <p id="hero-search-status" class="sr-only" role="status" aria-live="polite"></p>
               <div class="hero-filters" role="group" aria-label="Filter heroes">
                 <button type="button" data-hero-filter="all" aria-pressed="true">All heroes</button>
                 <button type="button" data-hero-filter="recommended" aria-pressed="false">Recommended</button>
@@ -511,11 +515,17 @@
         <div class="dialog-heading">
           <div>
             <span class="eyebrow">Draft setup</span>
-            <h2 id="session-title">Session lobby</h2>
+            <h2 id="session-title">Setup</h2>
           </div>
           <button type="button" data-close="session-dialog">Close</button>
         </div>
+        <div class="setup-tabs" role="tablist" aria-label="Setup sections">
+          <button id="setup-tab-session" type="button" role="tab" aria-controls="setup-panel-session" data-setup-tab="session">Session</button>
+          <button id="setup-tab-scouting" type="button" role="tab" aria-controls="setup-panel-scouting" data-setup-tab="scouting">Scouting</button>
+          <button id="setup-tab-settings" type="button" role="tab" aria-controls="setup-panel-settings" data-setup-tab="settings">Draft settings</button>
+        </div>
         <div class="dialog-body">
+          <div id="setup-panel-session" role="tabpanel" aria-labelledby="setup-tab-session" data-setup-panel="session">
           <section
             class="dialog-section"
             aria-labelledby="session-access-title"
@@ -545,12 +555,19 @@
               aria-live="polite"
             ></p>
           </section>
-          <section class="dialog-section lobby-workspace" aria-label="Team and scouting">
-            <div data-manual-entry></div>
-            <details class="lobby-connection">
-              <summary>Source &amp; connection</summary>
+          </div>
+          <div id="setup-panel-scouting" role="tabpanel" aria-labelledby="setup-tab-scouting" data-setup-panel="scouting" hidden>
+          <section class="dialog-section lobby-workspace" aria-label="Enemy scouting">
+            <div data-scouting-entry></div>
+            <details class="lobby-connection" open>
+              <summary>Connection &amp; helper</summary>
               <div data-connection-details></div>
             </details>
+          </section>
+          </div>
+          <div id="setup-panel-settings" role="tabpanel" aria-labelledby="setup-tab-settings" data-setup-panel="settings" hidden>
+          <section class="dialog-section lobby-workspace" aria-label="Team">
+            <div data-manual-entry></div>
           </section>
           <section
             class="dialog-section"
@@ -565,6 +582,7 @@
               Reset draft
             </button>
           </section>
+          </div>
         </div>
       </dialog>
 

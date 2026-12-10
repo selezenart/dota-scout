@@ -118,6 +118,23 @@ jobs:
       - name: Archive and checksums
         shell: bash
         run: bash helper/build/package-release.sh dist release-files
+      # The install tests need signed releases. They use a throwaway key made here: the real release key
+      # stays with the owner (helper/build/sign-release.sh), and this job's files are never published.
+      - name: Sign with a throwaway key for the install tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/ci-release-key.pem"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$key"
+          openssl pkey -in "$key" -pubout -out "$RUNNER_TEMP/ci-release-public.pem"
+          node helper/build/set-installer-key.mjs "$RUNNER_TEMP/ci-release-public.pem" web/public
+          openssl dgst -sha256 -sign "$key" -out release-files/SHA256SUMS.sig release-files/SHA256SUMS
+          # A copy whose SHA256SUMS holds a wrong hash for every file, signed, so the checksum check is reached.
+          rm -rf release-files-bad && cp -R release-files release-files-bad
+          awk '{ printf "%064d  %s\n", 0, $2 }' release-files/SHA256SUMS > release-files-bad/SHA256SUMS
+          openssl dgst -sha256 -sign "$key" -out release-files-bad/SHA256SUMS.sig release-files-bad/SHA256SUMS
+          # A copy without a signature, which must be refused.
+          rm -rf release-files-unsigned && cp -R release-files release-files-unsigned && rm release-files-unsigned/SHA256SUMS.sig
       - name: Install (macOS and Linux)
         if: runner.os != 'Windows'
         shell: bash
@@ -125,15 +142,14 @@ jobs:
           set -euo pipefail
           root="$PWD"
           tmp="$(mktemp -d)"
-          # A copy whose SHA256SUMS holds a wrong hash for every file.
-          cp -R release-files "$tmp/bad"
-          awk '{ printf "%064d  %s\n", 0, $2 }' release-files/SHA256SUMS > "$tmp/bad/SHA256SUMS"
           node helper/build/serve-dir.mjs release-files 8799 &
           good_pid=$!
-          node helper/build/serve-dir.mjs "$tmp/bad" 8798 &
+          node helper/build/serve-dir.mjs release-files-bad 8798 &
           bad_pid=$!
-          trap 'kill "$good_pid" "$bad_pid" 2>/dev/null || true' EXIT
-          for port in 8799 8798; do
+          node helper/build/serve-dir.mjs release-files-unsigned 8797 &
+          unsigned_pid=$!
+          trap 'kill "$good_pid" "$bad_pid" "$unsigned_pid" 2>/dev/null || true' EXIT
+          for port in 8799 8798 8797; do
             for _ in $(seq 1 40); do
               curl -fs -o /dev/null "http://127.0.0.1:$port/SHA256SUMS" && break
               sleep 0.25
@@ -153,6 +169,19 @@ jobs:
             *) echo "::error::installer failed, but not on the checksum"; exit 1 ;;
           esac
           test ! -e "$tmp/home-bad/.captains-helper/captains-helper" || { echo "::error::a file was installed after a checksum failure"; exit 1; }
+
+          echo "--- unsigned release must fail and install nothing"
+          mkdir "$tmp/home-unsigned"
+          if out="$(cat "$root/web/public/install.sh" | HOME="$tmp/home-unsigned" CAPTAINS_HELPER_BASE_URL=http://127.0.0.1:8797 HELPER_NO_BROWSER=1 sh 2>&1)"; then
+            echo "::error::installer accepted an unsigned release"
+            exit 1
+          fi
+          echo "$out"
+          case "$out" in
+            *"SHA256SUMS.sig"*) ;;
+            *) echo "::error::installer failed, but not on the missing signature"; exit 1 ;;
+          esac
+          test ! -e "$tmp/home-unsigned/.captains-helper/captains-helper" || { echo "::error::a file was installed without a signature"; exit 1; }
 
           echo "--- real install"
           mkdir "$tmp/home"
@@ -180,16 +209,12 @@ jobs:
           $root = (Get-Location).Path
           $tmp = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString())
           New-Item -ItemType Directory -Path $tmp | Out-Null
-          # A copy whose SHA256SUMS holds a wrong hash for every file.
-          Copy-Item -Recurse (Join-Path $root 'release-files') (Join-Path $tmp 'bad')
-          $zeros = '0' * 64
-          $bad = Get-Content (Join-Path $root 'release-files/SHA256SUMS') | ForEach-Object { $zeros + '  ' + ($_ -split '\s+')[1] }
-          [IO.File]::WriteAllText((Join-Path $tmp 'bad/SHA256SUMS'), (($bad -join "`n") + "`n"))
           $serve = Join-Path $root 'helper/build/serve-dir.mjs'
           $good = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList $serve, (Join-Path $root 'release-files'), '8799'
-          $badServer = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList $serve, (Join-Path $tmp 'bad'), '8798'
+          $badServer = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList $serve, (Join-Path $root 'release-files-bad'), '8798'
+          $unsignedServer = Start-Process node -PassThru -WindowStyle Hidden -ArgumentList $serve, (Join-Path $root 'release-files-unsigned'), '8797'
           try {
-            foreach ($port in 8799, 8798) {
+            foreach ($port in 8799, 8798, 8797) {
               $up = $false
               for ($i = 0; $i -lt 40 -and -not $up; $i++) {
                 try { Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$port/SHA256SUMS" | Out-Null; $up = $true } catch { Start-Sleep -Milliseconds 250 }
@@ -209,6 +234,17 @@ jobs:
             if ($LASTEXITCODE -ne 1) { throw "installer did not fail on a wrong checksum (LASTEXITCODE=$LASTEXITCODE)" }
             if ($badOut -notmatch 'Checksum does not match') { throw 'installer failed, but not on the checksum' }
             if (Test-Path (Join-Path $env:LOCALAPPDATA 'CaptainsHelper/captains-helper.exe')) { throw 'a file was installed after a checksum failure' }
+
+            Write-Host '--- unsigned release must fail and install nothing'
+            $env:LOCALAPPDATA = Join-Path $tmp 'local-unsigned'
+            New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
+            $env:CAPTAINS_HELPER_BASE_URL = 'http://127.0.0.1:8797'
+            $global:LASTEXITCODE = 0
+            $unsignedOut = ($script | Invoke-Expression *>&1 | Out-String)
+            Write-Host $unsignedOut
+            if ($LASTEXITCODE -ne 1) { throw "installer did not fail on an unsigned release (LASTEXITCODE=$LASTEXITCODE)" }
+            if ($unsignedOut -notmatch 'SHA256SUMS\.sig') { throw 'installer failed, but not on the missing signature' }
+            if (Test-Path (Join-Path $env:LOCALAPPDATA 'CaptainsHelper/captains-helper.exe')) { throw 'a file was installed without a signature' }
 
             Write-Host '--- real install'
             $env:LOCALAPPDATA = Join-Path $tmp 'local'
@@ -232,7 +268,7 @@ jobs:
             Write-Host $stopped
             if ($stopped -notmatch 'The helper was stopped\.') { throw '--stop did not stop the helper' }
           } finally {
-            Stop-Process -Id $good.Id, $badServer.Id -Force -ErrorAction SilentlyContinue
+            Stop-Process -Id $good.Id, $badServer.Id, $unsignedServer.Id -Force -ErrorAction SilentlyContinue
           }
 
   release:
@@ -265,8 +301,10 @@ jobs:
           - macOS: Unzip it, then open the file. macOS blocks it the first time because it is not notarized: go to System Settings → Privacy & Security and choose Open Anyway.
           - Linux: Extract it (tar -xzf captains-helper-linux-x64.tar.gz) and run ./captains-helper-linux-x64. Built and started in CI, but untested with Dota.
 
-          Check a download against SHA256SUMS.
+          Check a download against SHA256SUMS. SHA256SUMS.sig is its signature by the release key; the one-line installers check it.
           EOF
           flags="--draft --verify-tag"
           if [ "$PRERELEASE" = "true" ]; then flags="$flags --prerelease"; fi
           gh release create "$GITHUB_REF_NAME" release-files/* --repo "$GITHUB_REPOSITORY" --title "Helper ${VERSION}" --notes-file notes.md $flags
+          # The one-line installers refuse a release without SHA256SUMS.sig, which only the owner can make.
+          echo "::warning::Draft created. Sign it on your own computer before publishing: helper/build/sign-release.sh $GITHUB_REF_NAME ~/.captains-helper-release-key.pem"

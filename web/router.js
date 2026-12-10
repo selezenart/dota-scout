@@ -1,5 +1,7 @@
 // Workspace switching and Team / Battle Cup navigation.
-import {mountBattleCup} from './bcup.js';
+import {mountBattleCup,cupLocalLabel,nextBattleCup} from './bcup.js';
+// The static welcome link says the Kyiv time; add the viewer's own time when it differs.
+try{const link=document.querySelector('.welcome-cup-link'),local=cupLocalLabel(nextBattleCup());if(link&&local)link.textContent+=' ('+local+')';}catch{/* the static Kyiv time stays */}
 import {demo} from './url-state.js';
 import {store} from './store.js';
 import {$,safe,focusDraftView} from './dom.js';
@@ -13,7 +15,7 @@ export const cup=mountBattleCup({
  root:$('cup-view'),
  getContext:()=>({user:store.user,teams:store.teams,teamId:store.team?.id,backend:store.backend,demo,profileReady:demo||store.profileSaved,profileHasDraftDetails:demo||!!(store.profile.preferredRoles?.length&&(store.profile.signatureHeroes?.length||store.profile.desiredHeroes?.length)),version:store.cupAccountVersion}),
  onSignIn:()=>ui.welcome.home('signin'),
- onSetup:safe(lobby),
+ onSetup:safe(()=>navigateTeam()),
  onTeam:safe(async id=>{if(!demo&&id&&await loadTeam(id)===false)return;navigateTeam(id);}),
  onProfile:()=>profileDialog(false,null,true),
  onToday:()=>profileDialog(false,null,true,1),

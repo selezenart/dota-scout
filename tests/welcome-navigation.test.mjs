@@ -4,11 +4,28 @@ import {JSDOM} from 'jsdom';
 import {createWelcome} from '../web/welcome.js';
 import {googleConfigured} from '../api/config.js';
 
-test('Google availability fails closed and accepts only an enabled provider',async()=>{
+test('Google availability accepts only an enabled provider; a failed check is unknown, not off',async()=>{
  const config={url:'https://example.supabase.co',anonKey:'public'};
  assert.equal(await googleConfigured(config,async()=>({ok:true,json:async()=>({external:{google:true}})})),true);
  assert.equal(await googleConfigured(config,async()=>({ok:true,json:async()=>({external:{google:false}})})),false);
- assert.equal(await googleConfigured(config,async()=>{throw Error('offline');}),false);
+ // A slow or failing Supabase at build time must not be baked in as "Google is off".
+ assert.equal(await googleConfigured(config,async()=>{throw Error('offline');}),null);
+ assert.equal(await googleConfigured(config,async()=>({ok:false,status:503,json:async()=>({})})),null);
+ assert.equal(await googleConfigured({},async()=>{throw Error('never called');}),false);
+});
+
+test('Google button: "being set up" only when Google is really off, nothing while unknown',async()=>{
+ const dom=new JSDOM('<div id="welcome-auth"></div>',{url:'https://board.example/'});
+ for(const key of ['document','location','history','sessionStorage'])globalThis[key]=dom.window[key];
+ let state=null;
+ try{
+  const welcome=createWelcome({getBackend:()=>({}),googleEnabled:()=>state});
+  welcome.form('signin');const root=document.getElementById('welcome-auth');
+  const button=()=>root.querySelector('.google-auth-button'),hint=()=>root.querySelector('.google-auth-hint');
+  assert.equal(button().disabled,true);assert.equal(hint().hidden,true,'unknown: no "being set up" hint');
+  state=false;welcome.setConnection('available');assert.equal(button().disabled,true);assert.equal(hint().hidden,false);
+  state=true;welcome.setConnection('available');assert.equal(button().disabled,false);assert.equal(hint().hidden,true);
+ }finally{for(const key of ['document','location','history','sessionStorage'])delete globalThis[key];}
 });
 
 test('Google button refreshes availability, preserves disabled state after email errors and handles retry',async()=>{

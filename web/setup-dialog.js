@@ -1,7 +1,7 @@
 // Setup dialog: team, roster, enemies, live lobby and draft sessions.
 import {parseAccountIds} from './draft-engine.js';
 import {LOCAL_HELPER_ORIGIN,ROSTER_SIZE} from './constants.js';
-import {demo,teamInviteCode,codeFromInvitation} from './url-state.js';
+import {demo} from './url-state.js';
 import {store} from './store.js';
 import {$,el,notice,safe,button,field,showIfClosed} from './dom.js';
 import {ui} from './ui.js';
@@ -9,6 +9,7 @@ import {accountOf,memberId,canWrite} from './draft-data.js';
 import {addEnemyMatches} from './enemy-intel.js';
 import {enterPractice,mutate,openDraft,draftRoster,loadTeam,mutateOwner} from './draft-sync.js';
 import {stopLiveWatch,checkLiveWatch} from './live-watch.js';
+import {inviteControls} from './team-invite.js';
 
 let lobbyEdited=false;
 function sessionButtons(){
@@ -16,7 +17,11 @@ function sessionButtons(){
  $('create-session').textContent=store.team?'Create draft for '+store.team.name:'Create shared draft';
  $('create-session-hint').textContent=demo?'The demo never creates shared drafts.':!store.user?'Sign in to create a shared draft with your team.':!store.team?(store.teams.length?'Select an active team below to create a shared draft.':'Create or join a team below to create a shared draft.'):'';
 }
-export async function lobby(){
+const SETUP_TABS=['session','scouting','settings'];
+// Opens Setup on a tab ('session', 'scouting' or 'settings'); without one it keeps the last tab,
+// so redrawing after an action stays where the player is.
+export async function lobby(tab){
+ if(SETUP_TABS.includes(tab))store.setupTab=tab;
  lobbyEdited=false;
  // Default to the team shown on Team home so shared draft creation is not silently disabled.
  // The roster loads in the background so a slow response never blocks Setup.
@@ -25,9 +30,9 @@ export async function lobby(){
   void safe(async()=>{if(!await loadTeam(id)||store.team?.id!==id||!$('session-dialog').open)return;if(lobbyEdited)sessionButtons();else await lobby();})();
  }
  else if(store.team&&!store.teamRoster.length)await loadTeam(store.team.id,{preserveSelection:true});
- const details=document.querySelector('[data-connection-details]'),manual=document.querySelector('[data-manual-entry]');
- details.replaceChildren(el('p',demo?'Invented demonstration - no backend writes.':store.backend?'Shared drafts require sign-in and team membership.':'Public configuration unavailable. Local practice remains available.'));
- const link=el('a','Open legacy live/replay helper');
+ const details=document.querySelector('[data-connection-details]'),manual=document.querySelector('[data-manual-entry]'),scoutingRoot=document.querySelector('[data-scouting-entry]');
+ details.replaceChildren(el('p',demo?'Demo with made-up data. Nothing is saved.':store.backend?'Shared drafts require sign-in and team membership.':'Can’t reach the team service right now. You can still practice locally.'));
+ const link=el('a','Open the local helper page');
  link.href=LOCAL_HELPER_ORIGIN;
  link.target='_blank';
  link.rel='noopener';
@@ -37,12 +42,12 @@ export async function lobby(){
  const links=el('div',null,'lobby-links');
  links.append(link,demoLink);
  details.append(links);
- manual.replaceChildren();
- manual.oninput=()=>{lobbyEdited=true;};
+ manual.replaceChildren();scoutingRoot.replaceChildren();
+ manual.oninput=scoutingRoot.oninput=()=>{lobbyEdited=true;};
  const scouting=el('section',null,'lobby-card');
  scouting.setAttribute('aria-label','Enemy scouting');
  scouting.append(el('h3','Enemy scouting'));
- manual.append(scouting);
+ scoutingRoot.append(scouting);
  const scoutingActions=el('div',null,'lobby-actions');
  if(!demo){
   const liveStatus=el('p',null,'secondary');
@@ -144,33 +149,8 @@ export async function lobby(){
   section.setAttribute('aria-label','Team management');
   section.append(el('h3','Team management'));
   manual.append(section);
-  const teamActions=el('div',null,'lobby-team-actions');
-  const create=el('div',null,'lobby-team-action'),join=el('div',null,'lobby-team-action');
-  teamActions.append(create,join);
-  section.append(teamActions);
-  const teamName=field(create,'New team name'),invite=field(join,'Team invitation code (separate from draft ID)');
-  teamName.placeholder='Your team name';
-  invite.placeholder='Paste invite link or code';
-  button('Create team',async()=>{
-   const result=await store.backend.createTeam(teamName.value);
-   store.teams=await store.backend.listTeams();
-   store.team=store.teams.find(t=>t.id===result.id)||result;
-   await loadTeam(store.team.id);
-   await lobby();
-   notice('Created team '+store.team.name+'.');
-  },create);
-  button('Join team',async()=>{
-   const gen=store.generation,joined=await store.backend.joinTeam(codeFromInvitation(invite.value),store.user.id);
-   if(gen!==store.generation)return;
-   const refreshed=await store.backend.listTeams();
-   if(gen!==store.generation)return;
-   store.teams=refreshed;
-   store.team=store.teams.find(t=>t.id===joined?.id);
-   if(!store.team)throw Error('Team joined. Reopen Setup to select it.');
-   if(!await loadTeam(store.team.id))return;
-   await lobby();
-   notice('Joined '+store.team.name+'. This team is now selected.');
-  },join);
+  // Creating and joining teams lives on the Team page.
+  button('Create or join a team',()=>{$('session-dialog').close();ui.navigateTeam();},section);
   const select=el('select');
   select.setAttribute('aria-label','Team');
   select.append(new Option('Select a team',''));
@@ -192,40 +172,7 @@ export async function lobby(){
     label.prepend(check);
     rosterList.append(label);
    }
-   if(store.team.owner_user_id===store.user.id&&teamInviteCode.test(store.team.invite_code)){
-    const inviteTeam=store.team,expiry=Date.parse(inviteTeam.invite_expires_at);
-    if(expiry<=Date.now())section.append(el('p','This team invite link has expired.'));
-    else{
-     if(Number.isFinite(expiry))section.append(el('p','Team invite link expires '+new Date(expiry).toLocaleDateString()+'.'));
-     button('Copy team invite link',async()=>{
-      if(expiry<=Date.now())throw Error('This team invite link has expired.');
-      if(store.user?.id!==inviteTeam.owner_user_id||store.team?.id!==inviteTeam.id)return;
-      const url=new URL('/',location.origin);url.hash=new URLSearchParams({invite:inviteTeam.invite_code}).toString();
-      try{await navigator.clipboard.writeText(url.href);}catch{
-       if(!section.isConnected)return;
-       let manualLink=section.querySelector('[data-copy-invite]');
-       if(!manualLink){manualLink=field(section,'Team invite link',url.href);manualLink.readOnly=true;manualLink.dataset.copyInvite='';}
-       manualLink.focus();manualLink.select();notice('Copy the selected link and share it only with intended teammates.');return;
-      }
-      if(section.isConnected)notice('Invite link copied for '+inviteTeam.name+'. Share only with intended teammates.');
-     },section);
-    }
-   }
-   if(store.team.owner_user_id===store.user.id){
-    // Renewing issues a new code server-side, so the old link stops working.
-    const renewing=store.team,account=store.user.id,current=Date.parse(renewing.invite_expires_at)>Date.now()&&teamInviteCode.test(renewing.invite_code);
-    const renew=button('Renew link',async()=>{
-     if(renew.disabled||store.team?.id!==renewing.id||store.user?.id!==account)return;
-     if(current&&!confirm('Renew the invite link for '+renewing.name+'? The current link stops working.'))return;
-     renew.disabled=true;let fresh;try{fresh=await store.backend.renewTeamInvite(renewing.id,account);}finally{renew.disabled=false;}
-     if(store.user?.id!==account)return;
-     if(!teamInviteCode.test(fresh?.invite_code))throw Error('Could not renew the team invite link. Reload the page and try again.');
-     const renewed=t=>t.id===renewing.id?{...t,invite_code:fresh.invite_code,invite_expires_at:fresh.invite_expires_at}:t;
-     store.teams=store.teams.map(renewed);if(store.team?.id===renewing.id)store.team=renewed(store.team);
-     if(section.isConnected&&store.team?.id===renewing.id)await lobby();
-     if(store.user?.id===account)notice('New invite link ready. The old link no longer works.');
-    },section);
-   }
+   inviteControls(section,store.team,{isCurrent:team=>store.team?.id===team.id,onRenewed:()=>lobby()});
    if(store.shared&&store.team.id===store.shared.team_id)button('Refresh draft roster snapshot',async()=>{
     if(!await loadTeam(store.shared.team_id,{preserveSelection:true}))return;
     const roster=draftRoster(),removed=(store.state.roster||[]).filter(p=>p&&!roster.some(current=>current.id===memberId(p)));
@@ -267,5 +214,30 @@ export async function lobby(){
  }
  sessionButtons();
  $('join-session').disabled=!store.user||demo;
+ selectSetupTab(store.setupTab);
  showIfClosed('session-dialog');
 }
+
+
+// Setup tabs: one panel visible at a time; arrow keys, Home and End move between tabs.
+function selectSetupTab(name,focus=false){
+ const tabs=[...document.querySelectorAll('#session-dialog [role=tab]')];
+ const chosen=SETUP_TABS.includes(name)?name:'session';
+ store.setupTab=chosen;
+ for(const tab of tabs){
+  const on=tab.dataset.setupTab===chosen;
+  tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;
+  document.getElementById(tab.getAttribute('aria-controls')).hidden=!on;
+  if(on&&focus)tab.focus();
+ }
+}
+const tablist=document.querySelector('#session-dialog [role=tablist]');
+tablist?.addEventListener('click',event=>{const tab=event.target.closest('[role=tab]');if(tab)selectSetupTab(tab.dataset.setupTab);});
+tablist?.addEventListener('keydown',event=>{
+ const order=SETUP_TABS,at=order.indexOf(store.setupTab);
+ const next={ArrowRight:at+1,ArrowLeft:at-1,Home:0,End:order.length-1}[event.key];
+ if(next===undefined)return;
+ event.preventDefault();
+ selectSetupTab(order[(next+order.length)%order.length],true);
+});
+

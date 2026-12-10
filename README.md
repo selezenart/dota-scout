@@ -52,7 +52,10 @@ npm ci
 npm run dev     # http://127.0.0.1:5173
 npm test
 npm run build   # Vite build + upload allowlist check
+npm run test:e2e   # build, then the built site in real Chromium (desktop + phone)
 ```
+
+The first `npm run test:e2e` needs a browser: `npx playwright install chromium`. It serves `dist/` with the `vercel.json` headers and fakes OpenDota, Supabase and the Steam CDN, so it never touches real services.
 
 Without `SUPABASE_URL` and `SUPABASE_ANON_KEY` in the shell environment the app runs in local practice mode (`.env` files are ignored). Steam sign-in does not work on localhost or preview URLs. Hosting, Supabase migrations, sign-in providers and deployment: [README-HOSTED.md](README-HOSTED.md).
 

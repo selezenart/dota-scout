@@ -8,7 +8,7 @@ import {urlParams,demo,UUID,validDraftId,inlinedConfig,pendingDraft,imageId} fro
 import {store} from './store.js';
 import {$,notice,safe,focusDraftView} from './dom.js';
 import {ui,render} from './ui.js';
-import {touch,canWrite} from './draft-data.js';
+import {touch,canWrite,heroName} from './draft-data.js';
 import './practice-store.js';
 import {refreshScouting} from './scouting.js';
 import {refreshSightings} from './enemy-intel.js';
@@ -24,9 +24,9 @@ import {lobby} from './setup-dialog.js';
 import {teamIdentity,renderTeamHome} from './team-home.js';
 import {cup,showWorkspace,leaveCup,openCup,navigateTeam,navigateCup} from './router.js';
 import {showTeamInvitation,openLinkInvitation} from './invitation-view.js';
-import {welcome,enterGated,resumeRoute,authChanged,signOut} from './session.js';
+import {welcome,enterGated,resumeRoute,authChanged,signOut,deleteAccount} from './session.js';
 import './player-demo.js';
-Object.assign(ui,{stopLiveWatch,welcome,enterGated,authChanged,resumeRoute,renderView,lobby,profileDialog,teamIdentity,renderTeamHome,navigateTeam,navigateCup,signOut});
+Object.assign(ui,{stopLiveWatch,welcome,enterGated,authChanged,resumeRoute,renderView,lobby,profileDialog,teamIdentity,renderTeamHome,navigateTeam,navigateCup,signOut,deleteAccount});
 const SYNC_POLL_MS=3000;
 const GOOGLE_ATTEMPT_MAX_AGE_MS=600000; // a Google sign-in started longer ago is ignored
 // Clears the account loading message after this long. index.html's head script
@@ -35,7 +35,8 @@ const LOADING_FALLBACK_MS=15000;
 
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>$(b.dataset.close).close();
 
-for(const id of ['setup-button','connection-status'])$(id).onclick=safe(lobby);
+for(const button of document.querySelectorAll('[data-setup-tab][aria-haspopup=dialog]'))button.onclick=safe(()=>lobby(button.dataset.setupTab));
+$('connection-status').onclick=safe(()=>lobby('scouting'));
 $('profile-button').onclick=safe(()=>profileDialog());
 $('signout-button').onclick=safe(signOut);
 $('draft-button').onclick=()=>{
@@ -63,6 +64,7 @@ $('hero-search').oninput=searchHeroes;
 $('claim-drafter').onclick=safe(()=>mutate('claim'));
 $('release-drafter').onclick=safe(()=>mutate('release'));
 $('undo').onclick=safe(()=>mutate('undo'));
+if(/Mac|iPhone|iPad/.test(navigator.platform||'')){const kbd=$('undo')?.querySelector('kbd');if(kbd)kbd.textContent='⌘ Z';}
 $('first-pick').onchange=safe(()=>mutate('set_state',{firstPick:$('first-pick').checked}));
 $('reset-draft').onclick=safe(async()=>{if(confirm('Reset all draft actions?'))await mutate('reset');});
 
@@ -100,7 +102,7 @@ document.addEventListener('keydown',e=>{
   return;
  }
  if(e.key==='Escape'){store.selected=null;$('hero-search').value='';render();return;}
- if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!editing){e.preventDefault();if(canWrite()&&store.state.actions.length)void safe(()=>mutate('undo'))();return;}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!editing){e.preventDefault();keyboardUndo(e);return;}
  if(e.key==='Enter'&&e.target===$('hero-search')){e.preventDefault();const first=heroChoices()[store.searchIndex];first?.click();return;}
  if(!editing&&!e.target.closest('button,a')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key.length===1){
   e.preventDefault();
@@ -229,7 +231,7 @@ else if(!demo)void (async()=>{
   if(!config.url||!config.anonKey){welcome.setConnection('unavailable');return;}
  }
   store.steamEnabled=config.steamAuth===true;
-  store.googleEnabled=config.googleAuth===true;
+  store.googleEnabled=typeof config.googleAuth==='boolean'?config.googleAuth:null;
   store.backend=createBackend({supabaseUrl:config.url,supabaseAnonKey:config.anonKey,googleClientId:config.googleClientId||''});
  if(store.teamInvitation&&!store.user&&$('team-invite-heading'))showTeamInvitation(true);
  if(urlParams().has('steam-error')){
@@ -256,8 +258,22 @@ else if(!demo)void (async()=>{
  if(inlined)void fetch('/api/config',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(fresh=>{
   if(!fresh?.url)return;
   store.steamEnabled=fresh.steamAuth===true;
-  store.googleEnabled=fresh.googleAuth===true;
+  if(typeof fresh.googleAuth==='boolean')store.googleEnabled=fresh.googleAuth;
   welcome.setConnection('available');
  }).catch(()=>{});
  }catch{welcome.setConnection('unavailable');notice('Sign-in service unavailable. Local practice remains available.');}
 })();
+
+// The undo shortcut rewinds the whole team's draft, so it needs two presses: the first names the
+// action, a second within UNDO_CONFIRM_MS undoes it. The Undo button stays a single deliberate click.
+const UNDO_CONFIRM_MS=4000;
+const UNDO_LABELS={ourBan:'our ban',enemyBan:'enemy ban',ourPick:'our pick',enemyPick:'enemy pick'};
+let undoArmed=null;
+function keyboardUndo(e){
+ const actions=store.state.actions;
+ if(!canWrite()||!actions.length){undoArmed=null;return;}
+ const last=actions.at(-1),key=`${actions.length}:${last.mode}:${last.heroId}`;
+ if(undoArmed&&undoArmed.key===key&&Date.now()-undoArmed.at<UNDO_CONFIRM_MS){undoArmed=null;notice('');void safe(()=>mutate('undo'))();return;}
+ undoArmed={key,at:Date.now()};
+ notice(`Press ${e.metaKey?'⌘':'Ctrl'}+Z again to undo ${UNDO_LABELS[last.mode]||'the last action'} ${heroName(last.heroId)}.`);
+}

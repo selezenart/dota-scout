@@ -21,7 +21,7 @@ test('the site bundles one font family with system fallbacks', async () => {
 
 test('type sizes come from one fluid rem scale', () => {
   for (const name of tokens) assert.match(root, new RegExp(`--text-${name}:\\s*clamp\\([\\d.]+rem, [^)]*vw[^)]*, [\\d.]+rem\\)`), name);
-  assert.match(root, /--text-badge:\s*0\.625rem/);
+  assert.match(root, /--text-badge:\s*0\.6875rem/); // 11px: smallest size still readable on phones
   assert.match(css, /text-size-adjust:\s*100%/);
   const outsideRoot = css.replace(root, '');
   for (const size of values(outsideRoot, 'font-size')) assert.match(size, /^(var\(--text-(xs|sm|md|lg|xl|2xl|3xl|badge)\)|inherit|1em|0)$/, `font-size ${size}`);

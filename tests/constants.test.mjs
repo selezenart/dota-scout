@@ -69,7 +69,7 @@ test('Battle Cup screen shows the schedule texts', async () => {
     const root = document.querySelector('main');
     const page = mountBattleCup({root, getContext: () => ({demo: true})});
     await page.refresh();
-    assert.match(root.querySelector('.cup-date').textContent, /^Saturday, \d+ \w+ \d{4} · 20:00 Kyiv$/);
+    assert.match(root.querySelector('.cup-date').textContent, /^Saturday, \d+ \w+ \d{4} · 20:00 Kyiv( · \w+ \d\d:\d\d your time)?$/);
     root.querySelector('[data-slot="6"]').click();
     root.querySelector('input[name="cup-position"][value="4"]').click();
     [...root.querySelectorAll('button')].find(b => b.textContent === 'Save my spot').click();

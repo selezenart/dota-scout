@@ -23,7 +23,7 @@
   --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --heading: var(--font-sans);
   --body: var(--font-sans);
-  --text-badge: 0.625rem;
+  --text-badge: 0.6875rem;
   --text-xs: clamp(0.6875rem, 0.66rem + 0.12vw, 0.75rem);
   --text-sm: clamp(0.75rem, 0.72rem + 0.14vw, 0.8125rem);
   --text-md: clamp(0.875rem, 0.84rem + 0.16vw, 0.9375rem);
@@ -2832,6 +2832,14 @@ label.auth-field {
   font-size: var(--text-sm);
 }
 
+/* Same specificity as "#profile-content label" (display: block), so it applies: the gap leaves
+   room for the field's focus ring (2px + 3px offset) below the label text. */
+#profile-content .profile-extras label {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
 .profile-extras textarea {
   min-height: 65px;
 }
@@ -2991,23 +2999,6 @@ label.auth-field {
   gap: 8px;
 }
 
-#session-dialog .lobby-team-actions {
-  display: grid;
-  grid-template-columns: repeat(2,minmax(0,1fr));
-  gap: 12px;
-}
-
-#session-dialog .lobby-team-action {
-  display: grid;
-  grid-template-rows: 1fr auto;
-  gap: 8px;
-  align-items: end;
-}
-
-#session-dialog .lobby-team-action button {
-  justify-self: start;
-}
-
 #session-dialog .lobby-roster {
   display: grid;
   gap: 5px;
@@ -3054,16 +3045,8 @@ label.auth-field {
 }
 
 @media (max-width: 520px) {
-  #session-dialog .lobby-team-actions {
-    grid-template-columns: 1fr;
-  }
-
   #session-dialog .lobby-card {
     padding: 12px;
-  }
-
-  #session-dialog .lobby-team-action button {
-    justify-self: stretch;
   }
 }
 
@@ -6159,3 +6142,85 @@ dialog[open] {
 }
 
 /* end view fade */
+
+/* Touch screens: no keyboard hints, and rows big enough to tap. */
+@media (pointer: coarse) {
+  .search-help, #undo kbd { display: none; }
+  #timeline .tree-row[data-action=ban], #timeline .tree-turn[data-action=ban] .tree-row { min-height: 32px; }
+  .position-auto { min-height: 32px; }
+}
+
+/* Account deletion sits apart from the other profile extras. */
+.profile-delete {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+/* Team page: the owner's invite link, styled like the other team panels. */
+.team-home-invite {
+  margin: 16px 0;
+  padding: 10px 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.team-home-invite h2 { margin: 6px 0; font-size: var(--text-lg); }
+.team-home-invite p { margin: 4px 0 10px; color: var(--muted); }
+.team-home-invite button { min-height: 44px; margin: 0 8px 8px 0; }
+
+/* Setup dialog: Session / Scouting / Draft settings tabs, one panel at a time. */
+.setup-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 0 20px 10px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.setup-tabs [role=tab] {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.setup-tabs [role=tab][aria-selected=true] {
+  border-color: var(--brass);
+  background: color-mix(in srgb, var(--brass) 18%, transparent);
+  color: var(--text);
+  font-weight: 700;
+}
+/* Header: the three Setup buttons stay together and wrap as one group. */
+.setup-buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Team page: create or join a team. */
+.team-home-start {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin: 16px 0;
+}
+.team-home-start-card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.team-home-start-card h3 { margin: 0 0 4px; }
+.team-home-start-card p { margin: 0 0 10px; color: var(--muted); }
+.team-home-start-card label { display: grid; gap: 8px; margin-bottom: 10px; }
+.team-home-start-card button { min-height: 44px; }
+.team-home-start-panel {
+  margin: 16px 0;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.team-home-start-panel summary { cursor: pointer; padding: 10px 0; min-height: 44px; }

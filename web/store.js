@@ -33,7 +33,7 @@ export const store={
  searchIndex:0,
  rankedIds:new Set(),
  steamEnabled:false,
- googleEnabled:false,
+ googleEnabled:null, // true/false once known; null while unknown
  profileSaved:false,
  profileSetupRequired:false,
  freshActionIndex:-1,
@@ -45,6 +45,7 @@ export const store={
  helperAlertWatch:null,
  cupAccountVersion:0,
  homeTeamId:'',
+ setupTab:'session', // last open Setup tab
  homeRoster:[],
  homeRequest:0,
 };

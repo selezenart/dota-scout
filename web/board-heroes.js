@@ -66,8 +66,8 @@ export function renderHeroes(){
    tile.classList.toggle('is-wanted',wanted.has(+hero.id));tile.classList.toggle('is-recommended',store.rankedIds.has(+hero.id));
    tile.setAttribute('aria-label',hero.localized_name);tile.setAttribute('aria-pressed',String(store.selected?.id===+hero.id));
    tile.title=(wanted.has(+hero.id)?'Teammate wants to play · ':'')+(popularity(hero)>=0?'Public picks: '+hero.pub_pick.toLocaleString():'Public picks unavailable');
-   const image=portrait(hero.id),takenMode=takenBy.get(+hero.id),mark=tileMark({takenMode,pick:suggestions.pick.has(+hero.id),ban:suggestions.ban.has(+hero.id)}),chip=takenMode?null:chips.get(+hero.id),state_=takenMode?(takenMode.endsWith('Ban')?', banned':', picked'):mark?.kind==='contested'?', contested':mark?.kind==='sug-pick'?', suggested pick':mark?.kind==='sug-ban'?', suggested ban':'';
-   image.alt='';image.onerror=()=>tile.classList.add('is-image-missing');
+   const image=portrait(hero.id,{onGiveUp:()=>tile.classList.add('is-image-missing')}),takenMode=takenBy.get(+hero.id),mark=tileMark({takenMode,pick:suggestions.pick.has(+hero.id),ban:suggestions.ban.has(+hero.id)}),chip=takenMode?null:chips.get(+hero.id),state_=takenMode?(takenMode.endsWith('Ban')?', banned':', picked'):mark?.kind==='contested'?', contested':mark?.kind==='sug-pick'?', suggested pick':mark?.kind==='sug-ban'?', suggested ban':'';
+   image.alt='';
    tile.title=hero.localized_name+' · '+tile.title+(chip?' · '+chip.player+' '+chip.winRate+'% over '+chip.games+' games':'');
    tile.setAttribute('aria-label',hero.localized_name+state_+(chip?', '+chip.player+' '+chip.winRate+'% over '+chip.games+' games':''));
    tile.disabled=!!takenMode;tile.classList.toggle('is-taken',!!takenMode);tile.classList.toggle('is-search-miss',!!query&&!matches(hero));
@@ -102,8 +102,12 @@ export function heroChoices(){return [...$('hero-groups').querySelectorAll('.her
 export function highlightSearch(){
  const all=[...$('hero-groups').querySelectorAll('.hero-tile')],tiles=heroChoices();
  store.searchIndex=Math.max(0,Math.min(store.searchIndex,tiles.length-1));
- all.forEach(b=>{b.classList.remove('is-highlighted');b.id='hero-result-'+b.dataset.heroId;});
+ // Hidden search misses leave the Tab order; the rest stay reachable.
+ all.forEach(b=>{b.classList.remove('is-highlighted');b.id='hero-result-'+b.dataset.heroId;b.tabIndex=b.classList.contains('is-search-miss')?-1:0;});
  tiles[store.searchIndex]?.classList.add('is-highlighted');
  const search=$('hero-search');
- if(tiles[store.searchIndex])search.setAttribute('aria-activedescendant',tiles[store.searchIndex].id);else search.removeAttribute('aria-activedescendant');
+ // A plain text input cannot use aria-activedescendant, so a live status names the highlighted hero.
+ const status=$('hero-search-status'),hit=tiles[store.searchIndex];
+ const text=search.value.trim()&&hit?(hit.getAttribute('aria-label')||hit.textContent.trim()):'';
+ if(status&&status.textContent!==text)status.textContent=text;
 }

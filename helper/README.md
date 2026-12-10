@@ -100,7 +100,7 @@ The helper's `/setup/*` actions accept only the local setup page: an exact local
 | `DOTA_CONSOLE_LOG` | Full path to `console.log` when Dota is not in a Steam library the helper can find. |
 | `STEAM_PATH` | Steam install folder when it is not in the default place. |
 | `DOTA_ACCOUNT_ID` | Your Dota friend ID for the Steam Web API fallback when several Steam accounts use the PC. The bot source reads your account from the console log. |
-| `HELPER_ALLOWED_ORIGINS` | Comma-separated site origins allowed to read the roster. Default: `https://captains-board.vercel.app,https://captains-draft-three.vercel.app,http://127.0.0.1:5173` (production, develop, local dev). Setting it replaces the whole list. |
+| `HELPER_ALLOWED_ORIGINS` | Comma-separated site origins allowed to read the roster. Default: `https://captains-board.vercel.app,https://captains-draft-three.vercel.app` (production, develop). Setting it replaces the whole list. To use the helper with a local dev board, start it with `HELPER_ALLOWED_ORIGINS=https://captains-board.vercel.app,https://captains-draft-three.vercel.app,http://127.0.0.1:5173`. |
 
 ## Security
 
@@ -109,6 +109,7 @@ The helper's `/setup/*` actions accept only the local setup page: an exact local
 - Requests without an `Origin` header are refused when the browser marks them as coming from another site (`Sec-Fetch-Site`), so other pages cannot make the helper call Steam with `<img>` or `no-cors` requests.
 - The Steam key and the bot token are never printed. Steam errors reach the browser as a generic message. After a `403` (bad key) or `429` (rate limit) the helper waits 30 s before asking Steam again for that server.
 - Browser requests never trigger more than one coordinator request per 10 s; a complete lineup is answered from memory.
+- The one-line installers only install a release whose `SHA256SUMS` carries a valid `SHA256SUMS.sig`. That signature is made with the release key, which only the owner holds offline, so someone who changes a GitHub release cannot sign it. macOS and Linux check it with `openssl`, Windows with .NET. Without a valid signature nothing is installed.
 
 ## Limits
 
@@ -118,6 +119,17 @@ The helper's `/setup/*` actions accept only the local setup page: an exact local
 
 ## Releasing the helper
 
+**Release key (once).** On your own computer, never in the repository or CI:
+
+```sh
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out ~/.captains-helper-release-key.pem
+chmod 600 ~/.captains-helper-release-key.pem
+openssl pkey -in ~/.captains-helper-release-key.pem -pubout -out captains-helper-release-public.pem
+node helper/build/set-installer-key.mjs captains-helper-release-public.pem
+```
+
+Back up the private key somewhere safe. Losing it means a new key and new installers. The public key goes into `web/public/install.sh` and `install.ps1`, and a test checks that both hold the same RSA-3072+ key.
+
 1. Raise the version in `helper/package.json` and `helper/version.mjs` together (a test checks they match) and merge to `main`.
 2. Tag the merge commit `helper-vX.Y.Z` (or `helper-vX.Y.Z-rc.N` to try a pre-release) and push the tag.
 3. The "Helper release" workflow tests, builds and smoke-runs all four files, tries the install scripts on macOS (Apple Silicon), Linux and Windows against them, and creates a **draft** release with `SHA256SUMS`. The release holds `captains-helper-windows-x64.exe`, `captains-helper-macos-arm64.zip`, `captains-helper-macos-x64.zip`, `captains-helper-linux-x64.tar.gz` and `SHA256SUMS`; the macOS and Linux files are archived because GitHub downloads lose the executable flag. Open the draft, check it, publish it. Never publish anything else as a GitHub Release: the helper's update check reads the latest release.
@@ -126,4 +138,5 @@ The helper's `/setup/*` actions accept only the local setup page: an exact local
    - `-rc` pre-releases are for manual testers only; the helper's update check never offers them.
    - The Windows, Linux and Apple Silicon builds use the Node that actions/setup-node installs. The Intel Mac build uses nodejs.org's darwin-x64 build, checked against SHASUMS256.txt.
    - Protect `helper-v*` tags with a repository ruleset so only the owner can create them.
-4. Local build (optional): `npm run build:helper-page && npm run build:helper-exe` with an official Node 24 from nodejs.org (Homebrew's node is refused), then `node helper/build/smoke.mjs helper/build/out/<file>`.
+4. **Sign the draft before publishing it.** On your own computer: `helper/build/sign-release.sh helper-vX.Y.Z ~/.captains-helper-release-key.pem`. It downloads `SHA256SUMS` from the draft, signs it, checks the signature against the key in the installers, and uploads `SHA256SUMS.sig`. Then publish the draft. An unsigned release cannot be installed with the one-line installers.
+5. Local build (optional): `npm run build:helper-page && npm run build:helper-exe` with an official Node 24 from nodejs.org (Homebrew's node is refused), then `node helper/build/smoke.mjs helper/build/out/<file>`.

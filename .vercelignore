@@ -12,6 +12,7 @@
 !web/dom.js
 !web/ui.js
 !web/draft-data.js
+!web/hero-image.js
 !web/practice-store.js
 !web/scouting.js
 !web/enemy-intel.js
@@ -37,6 +38,8 @@
 !web/bcup.js
 !web/signup-progress.js
 !web/team-identity.js
+!web/team-invite.js
+!web/team-actions.js
 !web/welcome.js
 !web/data.js
 !web/demo.js
@@ -55,6 +58,7 @@
 !web/legal.css
 !api
 !api/config.js
+!api/delete-account.js
 !api/steam.js
 !api/stratz.js
 !api/stratz-refresh.js

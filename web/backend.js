@@ -76,6 +76,21 @@ export function createBackend({ supabaseUrl, supabaseAnonKey, googleClientId = '
       } }));
     },
     async signOut() { await checked(client.auth.signOut()); },
+    // Deletes the chosen account on the server (api/delete-account.js) with that account's own
+    // token, then forgets the session locally; the server already removed the user.
+    async deleteAccount(expectedUserId) {
+      const { session } = await checked(client.auth.getSession());
+      if (session?.user.id !== expectedUserId || !session.access_token) throw Error('The active account changed. Try again from the current account.');
+      const response = await fetch('/api/delete-account', {
+        method: 'POST', cache: 'no-store',
+        headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw Error(body.error || 'Your account could not be deleted. Try again.');
+      await client.auth.signOut({ scope: 'local' }).catch(() => {});
+      return body;
+    },
     async recoverPassword(email, redirectTo) {
       await checked(client.auth.resetPasswordForEmail(email.trim(), redirectTo ? { redirectTo } : {}));
     },
