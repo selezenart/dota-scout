@@ -24,9 +24,9 @@ import {lobby} from './setup-dialog.js';
 import {teamIdentity,renderTeamHome} from './team-home.js';
 import {cup,showWorkspace,leaveCup,openCup,navigateTeam,navigateCup} from './router.js';
 import {showTeamInvitation,openLinkInvitation} from './invitation-view.js';
-import {welcome,enterGated,resumeRoute,authChanged,signOut} from './session.js';
+import {welcome,enterGated,resumeRoute,authChanged,signOut,deleteAccount} from './session.js';
 import './player-demo.js';
-Object.assign(ui,{stopLiveWatch,welcome,enterGated,authChanged,resumeRoute,renderView,lobby,profileDialog,teamIdentity,renderTeamHome,navigateTeam,navigateCup,signOut});
+Object.assign(ui,{stopLiveWatch,welcome,enterGated,authChanged,resumeRoute,renderView,lobby,profileDialog,teamIdentity,renderTeamHome,navigateTeam,navigateCup,signOut,deleteAccount});
 const SYNC_POLL_MS=3000;
 const GOOGLE_ATTEMPT_MAX_AGE_MS=600000; // a Google sign-in started longer ago is ignored
 // Clears the account loading message after this long. index.html's head script

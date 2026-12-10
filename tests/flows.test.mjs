@@ -336,6 +336,23 @@ test('shared claim release reclaim and polling disconnect enforce confirmed auth
  }finally{h.dom.window.close();}
 });
 
+test('profile: deleting the account needs typed confirmation, then returns to the welcome page',async()=>{
+ const deleted=[];
+ const backend=accountBackend({deleteAccount:async id=>{deleted.push(id);return {deleted:true,teamsTransferred:1,teamsDeleted:0};}});
+ const h=await harness({backend});try{
+  await h.click(h.q('profile-button'));
+  const dialog=h.q('profile-dialog'),confirm=dialog.querySelector('input[name="delete-confirm"]'),del=h.button('Delete my account',dialog);
+  assert.ok(confirm,'typed confirmation field');assert.equal(del.disabled,true);
+  confirm.value='delete';confirm.dispatchEvent(new h.w.Event('input'));assert.equal(del.disabled,true,'exact word only');
+  confirm.value='DELETE';confirm.dispatchEvent(new h.w.Event('input'));assert.equal(del.disabled,false);
+  await h.click(del);await flush();
+  assert.deepEqual(deleted,['owner']);
+  assert.equal(dialog.open,false);
+  assert.equal(h.w.document.body.dataset.view,'welcome');
+  assert.match(h.q('notice').textContent,/account was deleted/i);
+ }finally{h.dom.window.close();}
+});
+
 test('a rejected owner reclaim reloads the draft and shows the server error',async()=>{
  let row={id:draftId,team_id:'team',revision:4,drafter_user_id:'mate',state:{actions:[],firstPick:true,roster:[]}};const asked=[];
  const backend=accountBackend({listTeams:async()=>[{id:'team',name:'Team',owner_user_id:'owner'}],loadRoster:async()=>[],getDraft:async()=>{asked.push('get');return structuredClone(row);},

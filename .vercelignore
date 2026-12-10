@@ -56,6 +56,7 @@
 !web/legal.css
 !api
 !api/config.js
+!api/delete-account.js
 !api/steam.js
 !api/stratz.js
 !api/stratz-refresh.js

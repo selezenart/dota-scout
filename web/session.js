@@ -149,6 +149,14 @@ export async function authChanged(session,event){
 
 }
 let signingOut=false;
+export async function deleteAccount(){
+ if(!store.user||!store.backend)return null;
+ const account=store.user.id;
+ const result=await store.backend.deleteAccount(account);
+ forgetDraft();
+ if(store.user?.id===account)await authChanged(null,'SIGNED_OUT');
+ return result;
+}
 export async function signOut(){
  if(signingOut||!store.user||!store.backend)return;
  const control=$('signout-button'),account=store.user.id;
