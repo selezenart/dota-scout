@@ -7,13 +7,29 @@ import net from 'node:net';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync, accessSync, constants, chmodSync } from 'node:fs';
 import { tmpdir, platform } from 'node:os';
 import { join, resolve } from 'node:path';
+import { setInstallerKey } from '../helper/build/set-installer-key.mjs';
 
-const SCRIPT = resolve('web/public/install.sh');
 const skip = platform() === 'win32' ? 'install.sh is for macOS and Linux' : false;
 const temps = [];
 const servers = [];
 const listeners = [];
 const tmp = (p) => { const d = mkdtempSync(join(tmpdir(), p)); temps.push(d); return d; };
+// Tests run a copy of install.sh that trusts a throwaway release key, and sign what they serve with it.
+const RELEASE_KEY = crypto.generateKeyPairSync('rsa', { modulusLength: 3072 });
+const OTHER_KEY = crypto.generateKeyPairSync('rsa', { modulusLength: 3072 });
+const SCRIPT = (() => {
+  const dir = tmp('ch-installer-');
+  for (const name of ['install.sh', 'install.ps1']) writeFileSync(join(dir, name), readFileSync(resolve('web/public', name)));
+  setInstallerKey(RELEASE_KEY.publicKey.export({ type: 'spki', format: 'pem' }), dir);
+  return join(dir, 'install.sh');
+})();
+const signSums = (root, sig) => {
+  const sums = join(root, 'SHA256SUMS');
+  if (sig === 'missing') return;
+  const key = sig === 'other-key' ? OTHER_KEY.privateKey : RELEASE_KEY.privateKey;
+  writeFileSync(join(root, 'SHA256SUMS.sig'), crypto.sign('sha256', readFileSync(sums), key));
+  if (sig === 'tampered') writeFileSync(sums, readFileSync(sums, 'utf8') + `${'1'.repeat(64)}  extra-file\n`);
+};
 test.after(() => {
   for (const d of temps) for (const l of ['old', 'new']) {
     try { process.kill(Number(readFileSync(join(d, `${l}.pid`), 'utf8')), 'SIGKILL'); } catch {}
@@ -32,7 +48,7 @@ function hostTarget() {
 
 const sha = (file) => crypto.createHash('sha256').update(readFileSync(file)).digest('hex');
 
-async function setup({ sums = 'good', serveAsset = true } = {}) {
+async function setup({ sums = 'good', serveAsset = true, sig = 'good' } = {}) {
   const { target, asset } = hostTarget();
   const root = tmp('ch-srv-');
   if (serveAsset) {
@@ -49,6 +65,7 @@ async function setup({ sums = 'good', serveAsset = true } = {}) {
   } else {
     writeFileSync(join(root, 'SHA256SUMS'), `${'0'.repeat(64)}  ${asset}\n`);
   }
+  signSums(root, sig);
   const server = http.createServer((req, res) => {
     const f = join(root, req.url.split('?')[0].replace(/^\/+/, ''));
     if (!req.url.includes('..') && existsSync(f)) { res.writeHead(200); res.end(readFileSync(f)); }
@@ -164,6 +181,33 @@ test('a bad HELPER_PORT is refused', { skip }, async () => {
   const r = await run(home, url, { HELPER_PORT: '80;x' });
   assert.notEqual(r.status, 0);
   assert.equal(existsSync(join(home, '.captains-helper', 'captains-helper')), false);
+});
+
+for (const [sig, reason] of [['missing', /SHA256SUMS\.sig/], ['other-key', /not signed with the Captain's Draft Board release key/], ['tampered', /not signed with the Captain's Draft Board release key/]]) {
+  test(`a ${sig} release signature installs nothing and keeps the old helper`, { skip }, async () => {
+    const { url } = await setup({ sig });
+    const home = tmp('ch-home-');
+    const exe = installOld(home);
+    const before = readFileSync(exe);
+    const r = await run(home, url);
+    assert.notEqual(r.status, 0);
+    assert.match(r.stderr, reason);
+    assert.deepEqual(readFileSync(exe), before);
+    assert.equal(existsSync(join(home, 'calls.log')), false);
+  });
+}
+
+test('the shipped installers carry a real RSA-3072+ release key (set with set-installer-key.mjs)', () => {
+  const sh = readFileSync(resolve('web/public/install.sh'), 'utf8');
+  const pem = sh.match(/-----BEGIN PUBLIC KEY-----[\s\S]*?-----END PUBLIC KEY-----/)?.[0];
+  assert.ok(pem, 'install.sh has no release public key yet: run node helper/build/set-installer-key.mjs <public.pem>');
+  const key = crypto.createPublicKey(pem);
+  assert.equal(key.asymmetricKeyType, 'rsa');
+  assert.ok(key.asymmetricKeyDetails.modulusLength >= 3072);
+  const ps1 = readFileSync(resolve('web/public/install.ps1'), 'utf8');
+  const { n, e } = key.export({ format: 'jwk' });
+  assert.ok(ps1.includes(`$keyModulus = '${Buffer.from(n, 'base64url').toString('base64')}'`), 'install.ps1 holds the same key');
+  assert.ok(ps1.includes(`$keyExponent = '${Buffer.from(e, 'base64url').toString('base64')}'`));
 });
 
 test('a wrong checksum installs nothing and keeps the old helper', { skip }, async () => {

@@ -1,12 +1,19 @@
 #!/bin/sh
 # Captain's Draft Board helper installer for macOS and Linux.
 #   curl -fsSL https://captains-board.vercel.app/install.sh | sh
-# Downloads the latest helper release, checks it against SHA256SUMS, installs it to
-# ~/.captains-helper and opens its setup page. Run it again to update.
+# Downloads the latest helper release, checks that SHA256SUMS carries the release signature,
+# checks the download against it, installs it to ~/.captains-helper and opens its setup page.
+# Run it again to update.
 # Everything lives inside main, which runs on the last line: a cut-off download runs nothing.
 
 main() {
   set -eu
+
+  # Public half of the release signing key (RSA, SHA-256). Only the owner holds the private half,
+  # so a changed GitHub release cannot carry a valid SHA256SUMS.sig. Set by helper/build/set-installer-key.mjs.
+  # BEGIN CAPTAINS HELPER PUBLIC KEY
+  PUBLIC_KEY='NOT SET'
+  # END CAPTAINS HELPER PUBLIC KEY
 
   DEFAULT_BASE="https://github.com/selezenart/dota-scout/releases/latest/download"
   BASE="${CAPTAINS_HELPER_BASE_URL:-$DEFAULT_BASE}"
@@ -60,6 +67,11 @@ main() {
   echo "Downloading $asset..."
   get "$BASE/$asset" "$tmp/$asset" || fail "could not download $asset."
   get "$BASE/SHA256SUMS" "$tmp/SHA256SUMS" || fail "could not download SHA256SUMS."
+  get "$BASE/SHA256SUMS.sig" "$tmp/SHA256SUMS.sig" || fail "could not download SHA256SUMS.sig. The release is not signed, so nothing was installed."
+  command -v openssl >/dev/null 2>&1 || fail "openssl is needed to check the release signature. Install it, then run this again."
+  printf '%s\n' "$PUBLIC_KEY" > "$tmp/release-key.pem"
+  openssl dgst -sha256 -verify "$tmp/release-key.pem" -signature "$tmp/SHA256SUMS.sig" "$tmp/SHA256SUMS" >/dev/null 2>&1 \
+    || fail "SHA256SUMS is not signed with the Captain's Draft Board release key. Nothing was installed."
   expected="$(awk -v f="$asset" '$2 == f { print $1 }' "$tmp/SHA256SUMS" | head -n 1)"
   [ -n "$expected" ] || fail "SHA256SUMS has no entry for $asset."
   [ "$(sha "$tmp/$asset")" = "$expected" ] || fail "Checksum does not match for $asset. Nothing was installed."

@@ -1,8 +1,26 @@
 # Captain's Draft Board helper installer for Windows.
 #   irm https://captains-board.vercel.app/install.ps1 | iex
-# Downloads the latest helper release, checks it against SHA256SUMS, installs it to
-# %LOCALAPPDATA%\CaptainsHelper and opens its setup page. Run it again to update.
+# Downloads the latest helper release, checks that SHA256SUMS carries the release signature,
+# checks the download against it, installs it to %LOCALAPPDATA%\CaptainsHelper and opens its
+# setup page. Run it again to update.
 & {
+  # Public half of the release signing key (RSA, SHA-256, base64). Only the owner holds the private
+  # half, so a changed GitHub release cannot carry a valid SHA256SUMS.sig. Set by helper/build/set-installer-key.mjs.
+  # BEGIN CAPTAINS HELPER PUBLIC KEY
+  $keyModulus = 'NOT SET'
+  $keyExponent = 'NOT SET'
+  # END CAPTAINS HELPER PUBLIC KEY
+  # True when $signature is a valid RSA PKCS#1 v1.5 SHA-256 signature of $data by the release key.
+  function Test-ReleaseSignature([byte[]]$data, [byte[]]$signature) {
+    try {
+      $key = New-Object System.Security.Cryptography.RSAParameters
+      $key.Modulus = [Convert]::FromBase64String($keyModulus)
+      $key.Exponent = [Convert]::FromBase64String($keyExponent)
+      $rsa = [System.Security.Cryptography.RSA]::Create()
+      $rsa.ImportParameters($key)
+      return $rsa.VerifyData($data, $signature, [System.Security.Cryptography.HashAlgorithmName]::SHA256, [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
+    } catch { return $false }
+  }
   $ErrorActionPreference = 'Stop'
   $ProgressPreference = 'SilentlyContinue'
   try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
@@ -33,10 +51,13 @@
     New-Item -ItemType Directory -Path $tmp | Out-Null
 
     Write-Host "Downloading $asset..."
-    foreach ($name in @($asset, 'SHA256SUMS')) {
+    foreach ($name in @($asset, 'SHA256SUMS', 'SHA256SUMS.sig')) {
       try { Invoke-WebRequest -UseBasicParsing -Uri "$base/$name" -OutFile (Join-Path $tmp $name) }
       catch { throw "could not download $name." }
     }
+    $sums = [IO.File]::ReadAllBytes((Join-Path $tmp 'SHA256SUMS'))
+    $signature = [IO.File]::ReadAllBytes((Join-Path $tmp 'SHA256SUMS.sig'))
+    if (-not (Test-ReleaseSignature $sums $signature)) { throw "SHA256SUMS is not signed with the Captain's Draft Board release key. Nothing was installed." }
     $line = Get-Content (Join-Path $tmp 'SHA256SUMS') | Where-Object { $_ -match "^[0-9a-fA-F]{64}  $([regex]::Escape($asset))$" } | Select-Object -First 1
     if (-not $line) { throw "SHA256SUMS has no entry for $asset." }
     $expected = ($line -split '\s+')[0].ToLowerInvariant()
