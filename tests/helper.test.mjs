@@ -407,7 +407,9 @@ test('repo: .vercelignore excludes everything and never re-includes helper', asy
 });
 
 test('review: the default allowlist trusts the board, not the unrelated captains-draft.vercel.app site', () => {
-  assert.deepEqual(DEFAULT_ALLOWED_ORIGINS, ['https://captains-board.vercel.app', 'https://captains-draft-three.vercel.app', 'http://127.0.0.1:5173']);
+  assert.deepEqual(DEFAULT_ALLOWED_ORIGINS, ['https://captains-board.vercel.app', 'https://captains-draft-three.vercel.app']);
+  // Any page on the local dev port (any project's dev server) must not read the player's roster by default.
+  assert.equal(corsHeaders('http://127.0.0.1:5173'), null);
   assert.equal(corsHeaders('https://captains-draft.vercel.app'), null);
   assert.deepEqual(corsHeaders('https://captains-draft-three.vercel.app'), {'Access-Control-Allow-Origin': 'https://captains-draft-three.vercel.app', 'Vary': 'Origin'});
 });

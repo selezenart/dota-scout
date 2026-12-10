@@ -4,9 +4,11 @@
 // Same value as web/constants.js STEAM_ID64_BASE and api/steam.js (separate runtimes).
 const STEAM_ID64_BASE = 76561197960265728n;
 
-// The board's own sites: production (captains-board), develop (captains-draft-three) and local dev.
+// The board's own sites: production (captains-board) and develop (captains-draft-three).
 // captains-draft.vercel.app is someone else's site and must never be allowed.
-export const DEFAULT_ALLOWED_ORIGINS = ['https://captains-board.vercel.app', 'https://captains-draft-three.vercel.app', 'http://127.0.0.1:5173'];
+// Local dev (http://127.0.0.1:5173) is not trusted by default: any dev server on that port could
+// read the player's roster. Developers opt in with HELPER_ALLOWED_ORIGINS.
+export const DEFAULT_ALLOWED_ORIGINS = ['https://captains-board.vercel.app', 'https://captains-draft-three.vercel.app'];
 
 // [A:1:account:instance] → SteamID64 (universe 1, account type 4 = anonymous game server).
 export function anonServerSteamId64(accountId, instance) {
