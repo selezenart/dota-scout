@@ -1,7 +1,7 @@
 // Setup dialog: team, roster, enemies, live lobby and draft sessions.
 import {parseAccountIds} from './draft-engine.js';
 import {LOCAL_HELPER_ORIGIN,ROSTER_SIZE} from './constants.js';
-import {demo,teamInviteCode,codeFromInvitation} from './url-state.js';
+import {demo,codeFromInvitation} from './url-state.js';
 import {store} from './store.js';
 import {$,el,notice,safe,button,field,showIfClosed} from './dom.js';
 import {ui} from './ui.js';
@@ -9,6 +9,7 @@ import {accountOf,memberId,canWrite} from './draft-data.js';
 import {addEnemyMatches} from './enemy-intel.js';
 import {enterPractice,mutate,openDraft,draftRoster,loadTeam,mutateOwner} from './draft-sync.js';
 import {stopLiveWatch,checkLiveWatch} from './live-watch.js';
+import {inviteControls} from './team-invite.js';
 
 let lobbyEdited=false;
 function sessionButtons(){
@@ -192,40 +193,7 @@ export async function lobby(){
     label.prepend(check);
     rosterList.append(label);
    }
-   if(store.team.owner_user_id===store.user.id&&teamInviteCode.test(store.team.invite_code)){
-    const inviteTeam=store.team,expiry=Date.parse(inviteTeam.invite_expires_at);
-    if(expiry<=Date.now())section.append(el('p','This team invite link has expired.'));
-    else{
-     if(Number.isFinite(expiry))section.append(el('p','Team invite link expires '+new Date(expiry).toLocaleDateString()+'.'));
-     button('Copy team invite link',async()=>{
-      if(expiry<=Date.now())throw Error('This team invite link has expired.');
-      if(store.user?.id!==inviteTeam.owner_user_id||store.team?.id!==inviteTeam.id)return;
-      const url=new URL('/',location.origin);url.hash=new URLSearchParams({invite:inviteTeam.invite_code}).toString();
-      try{await navigator.clipboard.writeText(url.href);}catch{
-       if(!section.isConnected)return;
-       let manualLink=section.querySelector('[data-copy-invite]');
-       if(!manualLink){manualLink=field(section,'Team invite link',url.href);manualLink.readOnly=true;manualLink.dataset.copyInvite='';}
-       manualLink.focus();manualLink.select();notice('Copy the selected link and share it only with intended teammates.');return;
-      }
-      if(section.isConnected)notice('Invite link copied for '+inviteTeam.name+'. Share only with intended teammates.');
-     },section);
-    }
-   }
-   if(store.team.owner_user_id===store.user.id){
-    // Renewing issues a new code server-side, so the old link stops working.
-    const renewing=store.team,account=store.user.id,current=Date.parse(renewing.invite_expires_at)>Date.now()&&teamInviteCode.test(renewing.invite_code);
-    const renew=button('Renew link',async()=>{
-     if(renew.disabled||store.team?.id!==renewing.id||store.user?.id!==account)return;
-     if(current&&!confirm('Renew the invite link for '+renewing.name+'? The current link stops working.'))return;
-     renew.disabled=true;let fresh;try{fresh=await store.backend.renewTeamInvite(renewing.id,account);}finally{renew.disabled=false;}
-     if(store.user?.id!==account)return;
-     if(!teamInviteCode.test(fresh?.invite_code))throw Error('Could not renew the team invite link. Reload the page and try again.');
-     const renewed=t=>t.id===renewing.id?{...t,invite_code:fresh.invite_code,invite_expires_at:fresh.invite_expires_at}:t;
-     store.teams=store.teams.map(renewed);if(store.team?.id===renewing.id)store.team=renewed(store.team);
-     if(section.isConnected&&store.team?.id===renewing.id)await lobby();
-     if(store.user?.id===account)notice('New invite link ready. The old link no longer works.');
-    },section);
-   }
+   inviteControls(section,store.team,{isCurrent:team=>store.team?.id===team.id,onRenewed:()=>lobby()});
    if(store.shared&&store.team.id===store.shared.team_id)button('Refresh draft roster snapshot',async()=>{
     if(!await loadTeam(store.shared.team_id,{preserveSelection:true}))return;
     const roster=draftRoster(),removed=(store.state.roster||[]).filter(p=>p&&!roster.some(current=>current.id===memberId(p)));

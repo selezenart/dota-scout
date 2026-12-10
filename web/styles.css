@@ -6173,3 +6173,15 @@ dialog[open] {
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
+
+/* Team page: the owner's invite link, styled like the other team panels. */
+.team-home-invite {
+  margin: 16px 0;
+  padding: 10px 16px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.team-home-invite h2 { margin: 6px 0; font-size: var(--text-lg); }
+.team-home-invite p { margin: 4px 0 10px; color: var(--muted); }
+.team-home-invite button { min-height: 44px; margin: 0 8px 8px 0; }
