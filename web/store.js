@@ -33,7 +33,7 @@ export const store={
  searchIndex:0,
  rankedIds:new Set(),
  steamEnabled:false,
- googleEnabled:false,
+ googleEnabled:null, // true/false once known; null while unknown
  profileSaved:false,
  profileSetupRequired:false,
  freshActionIndex:-1,
