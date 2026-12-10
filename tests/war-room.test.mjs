@@ -82,7 +82,13 @@ test('enemy comfort shows a win chip and a broken portrait keeps the name visibl
  const h=await board({state:{enemyIds:['900']},players:{900:profile('900',[[109,38,23]])}});
  try{
   const tile=h.q('hero-groups').querySelector('[data-hero-id="109"]');assert.equal(tile.querySelector('.tile-win').textContent,'61%');
-  tile.querySelector('img').dispatchEvent(new h.w.Event('error'));assert.equal(tile.classList.contains('is-image-missing'),true);assert.match(tile.textContent,/Terrorblade/);
+  // The portrait is retried twice before the name fallback; run the retry waits at once.
+  const img=tile.querySelector('img'),wait=h.w.setTimeout;h.w.setTimeout=fn=>{fn();return 0;};
+  try{
+   img.dispatchEvent(new h.w.Event('error'));img.dispatchEvent(new h.w.Event('error'));assert.equal(tile.classList.contains('is-image-missing'),false,'still retrying');
+   img.dispatchEvent(new h.w.Event('error'));
+  }finally{h.w.setTimeout=wait;}
+  assert.equal(tile.classList.contains('is-image-missing'),true);assert.match(tile.textContent,/Terrorblade/);
  }finally{h.w.close();}
 });
 test('focusing a player highlights their heroes and dims the rest',async()=>{

@@ -6,6 +6,7 @@ import {HERO_PORTRAIT_BASE,ROLE_NAMES} from './constants.js';
 import {demo,captainDemo,playerDemo} from './url-state.js';
 import {store} from './store.js';
 import {el} from './dom.js';
+import {retryImage} from './hero-image.js';
 // A player's public account ID, under either field name a roster entry may use.
 export const accountOf=p=>p.steamAccountId||p.accountId;
 // A roster player's user ID, under either field name a roster entry may use.
@@ -54,12 +55,13 @@ export const roleNames=ROLE_NAMES;
 
 export const heroName=id=>store.heroes[id]?.localized_name||'Unknown hero';
 
-export function portrait(id){
+// onGiveUp runs only if the portrait still fails after its retries.
+export function portrait(id,{onGiveUp}={}){
  const h=store.heroes[id],img=el('img');
  img.alt=heroName(id);
  img.loading='lazy';
  img.src=HERO_PORTRAIT_BASE+String(h?.name||'').replace('npc_dota_hero_','')+'.png';
- return img;
+ return retryImage(img,onGiveUp);
 }
 
 // Derived draft data, rebuilt only when a ranking input changes.
