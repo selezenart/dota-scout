@@ -41,13 +41,9 @@ test('owner creates a team, a player joins with the invite link, and the team su
     const owner = await playerPage(browser, fake);
     await signIn(owner, ownerEmail);
     await finishProfileSetup(owner, 'Captain Ann');
-    await owner.getByRole('button', {name: 'Create or join a team'}).click();
-    const lobby = owner.locator('#session-dialog');
-    await lobby.getByLabel('New team name').fill('Night Shift');
-    await lobby.getByRole('button', {name: 'Create team'}).click();
-    await expect.poll(async () => (await fake.db.db.query("select count(*)::int as n from public.teams where name = 'Night Shift'")).rows[0].n).toBe(1);
-    await expect(lobby.getByRole('button', {name: 'Copy team invite link'})).toBeVisible();
-    await lobby.getByRole('button', {name: 'Close'}).first().click();
+    const startTeam = owner.locator('.team-home-start');
+    await startTeam.getByLabel('Team name').fill('Night Shift');
+    await startTeam.getByRole('button', {name: 'Create team'}).click();
 
     // Owner: the Team page offers the invite link.
     await expect(owner.locator('#team-title')).toHaveText('Night Shift');

@@ -3,13 +3,13 @@ import {mountTeamIdentity,demoIdentityBackend} from './team-identity.js';
 import {demoState} from './demo.js';
 import {demo,captainDemo} from './url-state.js';
 import {store} from './store.js';
-import {$,el,button,focusDraftView} from './dom.js';
+import {$,el,button,field,notice,focusDraftView} from './dom.js';
 import {ui} from './ui.js';
 import {portrait} from './draft-data.js';
 import {renderRoster} from './board-view.js';
 import {profileDialog} from './profile-dialog.js';
-import {lobby} from './setup-dialog.js';
 import {inviteControls} from './team-invite.js';
+import {createTeam,joinTeam} from './team-actions.js';
 
 export const teamIdentity=mountTeamIdentity($('team-identity'),()=>demo?{user:{id:captainDemo?'demo-2':'demo-you'},teams:[sampleTeam],backend:demoIdentityBackend,demo:true}:{user:store.user,teams:store.teams,teamId:store.homeTeamId||store.team?.id,backend:store.backend},(id,name,imageId)=>{
  if(demo)Object.assign(sampleTeam,{name,identity_image_id:imageId});
@@ -111,10 +111,46 @@ export function renderTeamHome(message=''){
   inviteControls(invite,active,{isCurrent:team=>store.homeTeamId===team.id,onRenewed:()=>renderTeamHome()});
   root.append(invite);
  }
+ // Create or join a team right here: shown openly without a team, tucked away with one.
+ if(!demo&&store.user)root.append(teamStart(!active));
  const actions=el('div',null,'team-home-actions');
  button('Edit my profile',()=>profileDialog(),actions);
- if(!active&&store.user)button('Create or join a team',()=>lobby('settings'),actions);
  button('Battle Cup',ui.navigateCup,actions);
  button('Open draft board',focusDraftView,actions,'primary');
  root.append(actions);
 }
+
+function teamStart(open){
+ const start=el('div',null,'team-home-start');
+ const create=el('section',null,'team-home-start-card'),join=el('section',null,'team-home-start-card');
+ create.append(el('h3','Create a team'),el('p','You become its captain and can invite players.'));
+ const name=field(create,'Team name');name.maxLength=80;name.autocomplete='off';
+ const createButton=button('Create team',()=>once(createButton,async()=>{
+  const teamName=name.value.trim();
+  if(!teamName)throw Error('Enter a team name.');
+  const team=await createTeam(teamName);if(!team)return;
+  showTeam(team);notice('Created team '+team.name+'.');
+ }),create,'primary');
+ join.append(el('h3','Join a team'),el('p','Paste the invite link your captain sent you.'));
+ const code=field(join,'Invite link or code');code.autocomplete='off';code.spellcheck=false;
+ const joinButton=button('Join team',()=>once(joinButton,async()=>{
+  if(!code.value.trim())throw Error('Paste the invite link or code.');
+  const team=await joinTeam(code.value.trim());if(!team)return;
+  showTeam(team);notice('Joined '+team.name+'.');
+ }),join);
+ start.append(create,join);
+ if(open)return start;
+ const panel=el('details',null,'team-home-start-panel');
+ panel.append(el('summary','Create or join another team'),start);
+ return panel;
+}
+
+// Runs work once at a time for a button: it stays disabled until the request settles.
+async function once(control,work){
+ if(control.disabled)return;
+ control.disabled=true;
+ try{await work();}finally{control.disabled=false;}
+}
+// Switches to the new team only if the player is still on the Team page.
+function showTeam(team){if(!$('team-view').hidden)ui.navigateTeam(team.id);}
+

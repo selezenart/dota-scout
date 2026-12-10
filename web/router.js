@@ -15,7 +15,7 @@ export const cup=mountBattleCup({
  root:$('cup-view'),
  getContext:()=>({user:store.user,teams:store.teams,teamId:store.team?.id,backend:store.backend,demo,profileReady:demo||store.profileSaved,profileHasDraftDetails:demo||!!(store.profile.preferredRoles?.length&&(store.profile.signatureHeroes?.length||store.profile.desiredHeroes?.length)),version:store.cupAccountVersion}),
  onSignIn:()=>ui.welcome.home('signin'),
- onSetup:safe(()=>lobby('settings')),
+ onSetup:safe(()=>navigateTeam()),
  onTeam:safe(async id=>{if(!demo&&id&&await loadTeam(id)===false)return;navigateTeam(id);}),
  onProfile:()=>profileDialog(false,null,true),
  onToday:()=>profileDialog(false,null,true,1),

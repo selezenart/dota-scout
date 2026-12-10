@@ -1,7 +1,7 @@
 // Setup dialog: team, roster, enemies, live lobby and draft sessions.
 import {parseAccountIds} from './draft-engine.js';
 import {LOCAL_HELPER_ORIGIN,ROSTER_SIZE} from './constants.js';
-import {demo,codeFromInvitation} from './url-state.js';
+import {demo} from './url-state.js';
 import {store} from './store.js';
 import {$,el,notice,safe,button,field,showIfClosed} from './dom.js';
 import {ui} from './ui.js';
@@ -149,36 +149,8 @@ export async function lobby(tab){
   section.setAttribute('aria-label','Team management');
   section.append(el('h3','Team management'));
   manual.append(section);
-  const teamActions=el('div',null,'lobby-team-actions');
-  const create=el('div',null,'lobby-team-action'),join=el('div',null,'lobby-team-action');
-  teamActions.append(create,join);
-  section.append(teamActions);
-  const teamName=field(create,'New team name'),invite=field(join,'Team invitation code (separate from draft ID)');
-  teamName.placeholder='Your team name';
-  invite.placeholder='Paste invite link or code';
-  button('Create team',async()=>{
-   const gen=store.generation;
-   const result=await store.backend.createTeam(teamName.value);
-   store.teams=await store.backend.listTeams();
-   store.team=store.teams.find(t=>t.id===result.id)||result;
-   await loadTeam(store.team.id);
-   await lobby();
-   if(gen===store.generation)showTeamBehind(store.team.id);
-   notice('Created team '+store.team.name+'.');
-  },create);
-  button('Join team',async()=>{
-   const gen=store.generation,joined=await store.backend.joinTeam(codeFromInvitation(invite.value),store.user.id);
-   if(gen!==store.generation)return;
-   const refreshed=await store.backend.listTeams();
-   if(gen!==store.generation)return;
-   store.teams=refreshed;
-   store.team=store.teams.find(t=>t.id===joined?.id);
-   if(!store.team)throw Error('Team joined. Reopen Setup to select it.');
-   if(!await loadTeam(store.team.id))return;
-   await lobby();
-   if(gen===store.generation)showTeamBehind(store.team.id);
-   notice('Joined '+store.team.name+'. This team is now selected.');
-  },join);
+  // Creating and joining teams lives on the Team page.
+  button('Create or join a team',()=>{$('session-dialog').close();ui.navigateTeam();},section);
   const select=el('select');
   select.setAttribute('aria-label','Team');
   select.append(new Option('Select a team',''));
@@ -246,13 +218,6 @@ export async function lobby(tab){
  showIfClosed('session-dialog');
 }
 
-// After creating or joining a team here, a Team page that still shows "Your player home"
-// (no team of the user's selected) switches to the new team. A Team page already showing
-// another team, or any other view, is left as it is.
-function showTeamBehind(teamId){
- if($('team-view').hidden||store.teams.some(team=>team.id===store.homeTeamId&&team.id!==teamId))return;
- ui.navigateTeam(teamId);
-}
 
 // Setup tabs: one panel visible at a time; arrow keys, Home and End move between tabs.
 function selectSetupTab(name,focus=false){
