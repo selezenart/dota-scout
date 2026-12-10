@@ -264,14 +264,17 @@
             <span id="session-code" aria-label="Session code"></span
             ><button id="copy-session" type="button" disabled>Copy link</button>
           </div>
-          <button
-            id="setup-button"
-            type="button"
-            aria-haspopup="dialog"
-            aria-controls="session-dialog"
-          >
-            Setup
-          </button>
+          <div class="setup-buttons" role="group" aria-label="Setup">
+            <button id="session-button" type="button" aria-haspopup="dialog" aria-controls="session-dialog" data-setup-tab="session">
+              Session
+            </button>
+            <button id="scouting-button" type="button" aria-haspopup="dialog" aria-controls="session-dialog" data-setup-tab="scouting">
+              Scouting
+            </button>
+            <button id="setup-button" type="button" aria-haspopup="dialog" aria-controls="session-dialog" data-setup-tab="settings">
+              Draft settings
+            </button>
+          </div>
           <button
             id="profile-button"
             type="button"
@@ -512,11 +515,17 @@
         <div class="dialog-heading">
           <div>
             <span class="eyebrow">Draft setup</span>
-            <h2 id="session-title">Session lobby</h2>
+            <h2 id="session-title">Setup</h2>
           </div>
           <button type="button" data-close="session-dialog">Close</button>
         </div>
+        <div class="setup-tabs" role="tablist" aria-label="Setup sections">
+          <button id="setup-tab-session" type="button" role="tab" aria-controls="setup-panel-session" data-setup-tab="session">Session</button>
+          <button id="setup-tab-scouting" type="button" role="tab" aria-controls="setup-panel-scouting" data-setup-tab="scouting">Scouting</button>
+          <button id="setup-tab-settings" type="button" role="tab" aria-controls="setup-panel-settings" data-setup-tab="settings">Draft settings</button>
+        </div>
         <div class="dialog-body">
+          <div id="setup-panel-session" role="tabpanel" aria-labelledby="setup-tab-session" data-setup-panel="session">
           <section
             class="dialog-section"
             aria-labelledby="session-access-title"
@@ -546,12 +555,19 @@
               aria-live="polite"
             ></p>
           </section>
-          <section class="dialog-section lobby-workspace" aria-label="Team and scouting">
-            <div data-manual-entry></div>
-            <details class="lobby-connection">
+          </div>
+          <div id="setup-panel-scouting" role="tabpanel" aria-labelledby="setup-tab-scouting" data-setup-panel="scouting" hidden>
+          <section class="dialog-section lobby-workspace" aria-label="Enemy scouting">
+            <div data-scouting-entry></div>
+            <details class="lobby-connection" open>
               <summary>Connection &amp; helper</summary>
               <div data-connection-details></div>
             </details>
+          </section>
+          </div>
+          <div id="setup-panel-settings" role="tabpanel" aria-labelledby="setup-tab-settings" data-setup-panel="settings" hidden>
+          <section class="dialog-section lobby-workspace" aria-label="Team">
+            <div data-manual-entry></div>
           </section>
           <section
             class="dialog-section"
@@ -566,6 +582,7 @@
               Reset draft
             </button>
           </section>
+          </div>
         </div>
       </dialog>
 

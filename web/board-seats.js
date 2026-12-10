@@ -46,7 +46,7 @@ export function renderSeats(){
   enemies:opponents().slice(0,ROSTER_SIZE).map(player=>seatData(player,'enemy',taken,now)),
   focusId:store.focusedPlayer,portrait,heroName,
   onToggle:id=>{store.focusedPlayer=store.focusedPlayer===id?null:id;render();},
-  onAddEnemy:safe(ui.lobby),
+  onAddEnemy:safe(()=>ui.lobby('scouting')),
   // Local practice only: add a teammate to an open seat by public ID, no Setup or team needed.
   onAddAlly:!store.shared&&!demo&&canWrite()?addAllyById:null
  });

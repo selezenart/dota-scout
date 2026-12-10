@@ -35,7 +35,8 @@ const LOADING_FALLBACK_MS=15000;
 
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>$(b.dataset.close).close();
 
-for(const id of ['setup-button','connection-status'])$(id).onclick=safe(lobby);
+for(const button of document.querySelectorAll('[data-setup-tab][aria-haspopup=dialog]'))button.onclick=safe(()=>lobby(button.dataset.setupTab));
+$('connection-status').onclick=safe(()=>lobby('scouting'));
 $('profile-button').onclick=safe(()=>profileDialog());
 $('signout-button').onclick=safe(signOut);
 $('draft-button').onclick=()=>{

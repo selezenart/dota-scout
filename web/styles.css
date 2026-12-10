@@ -6193,3 +6193,33 @@ dialog[open] {
 .team-home-invite h2 { margin: 6px 0; font-size: var(--text-lg); }
 .team-home-invite p { margin: 4px 0 10px; color: var(--muted); }
 .team-home-invite button { min-height: 44px; margin: 0 8px 8px 0; }
+
+/* Setup dialog: Session / Scouting / Draft settings tabs, one panel at a time. */
+.setup-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 0 20px 10px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.setup-tabs [role=tab] {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.setup-tabs [role=tab][aria-selected=true] {
+  border-color: var(--brass);
+  background: color-mix(in srgb, var(--brass) 18%, transparent);
+  color: var(--text);
+  font-weight: 700;
+}
+/* Header: the three Setup buttons stay together and wrap as one group. */
+.setup-buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

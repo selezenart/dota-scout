@@ -732,6 +732,7 @@ test('team page: creating a first team from the Team page shows that team behind
   name.value='Night Shift';
   await h.click(h.button('Create team',dialog));await flush();
   assert.equal(h.q('team-title').textContent,'Night Shift','the Team page switched to the new team');
+  assert.deepEqual([...dialog.querySelectorAll('[role=tabpanel]')].filter(p=>!p.hidden).map(p=>p.dataset.setupPanel),['settings'],'the redraw after Create team stays on Draft settings');
   assert.ok(h.q('team-home').querySelector('.team-home-invite'),'and offers its invite link');
  }finally{h.dom.window.close();}
 });
