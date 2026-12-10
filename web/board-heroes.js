@@ -102,8 +102,12 @@ export function heroChoices(){return [...$('hero-groups').querySelectorAll('.her
 export function highlightSearch(){
  const all=[...$('hero-groups').querySelectorAll('.hero-tile')],tiles=heroChoices();
  store.searchIndex=Math.max(0,Math.min(store.searchIndex,tiles.length-1));
- all.forEach(b=>{b.classList.remove('is-highlighted');b.id='hero-result-'+b.dataset.heroId;});
+ // Hidden search misses leave the Tab order; the rest stay reachable.
+ all.forEach(b=>{b.classList.remove('is-highlighted');b.id='hero-result-'+b.dataset.heroId;b.tabIndex=b.classList.contains('is-search-miss')?-1:0;});
  tiles[store.searchIndex]?.classList.add('is-highlighted');
  const search=$('hero-search');
- if(tiles[store.searchIndex])search.setAttribute('aria-activedescendant',tiles[store.searchIndex].id);else search.removeAttribute('aria-activedescendant');
+ // A plain text input cannot use aria-activedescendant, so a live status names the highlighted hero.
+ const status=$('hero-search-status'),hit=tiles[store.searchIndex];
+ const text=search.value.trim()&&hit?(hit.getAttribute('aria-label')||hit.textContent.trim()):'';
+ if(status&&status.textContent!==text)status.textContent=text;
 }

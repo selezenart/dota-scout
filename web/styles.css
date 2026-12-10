@@ -23,7 +23,7 @@
   --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --heading: var(--font-sans);
   --body: var(--font-sans);
-  --text-badge: 0.625rem;
+  --text-badge: 0.6875rem;
   --text-xs: clamp(0.6875rem, 0.66rem + 0.12vw, 0.75rem);
   --text-sm: clamp(0.75rem, 0.72rem + 0.14vw, 0.8125rem);
   --text-md: clamp(0.875rem, 0.84rem + 0.16vw, 0.9375rem);
@@ -6159,3 +6159,10 @@ dialog[open] {
 }
 
 /* end view fade */
+
+/* Touch screens: no keyboard hints, and rows big enough to tap. */
+@media (pointer: coarse) {
+  .search-help, #undo kbd { display: none; }
+  #timeline .tree-row[data-action=ban], #timeline .tree-turn[data-action=ban] .tree-row { min-height: 32px; }
+  .position-auto { min-height: 32px; }
+}

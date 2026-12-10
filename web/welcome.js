@@ -85,13 +85,14 @@ export function createWelcome({getBackend,steamEnabled,googleEnabled,onSession,o
    const address=email?.value.trim();
    const controls=[...f.querySelectorAll('button,input')];
    busy=true;
+   for(const input of [email,password].filter(Boolean))input.removeAttribute('aria-invalid');
    controls.forEach(control=>control.disabled=true);
    actions.setAttribute('aria-busy','true');
    submit.dataset.loading='true';
    submit.textContent={signin:'Signing in…',register:'Creating account…',recover:'Requesting reset…',update:'Saving password…'}[mode];
    message.dataset.state='loading';
    message.textContent=submit.textContent;
-   let confirmation=false;
+   let confirmation=false,failed=false;
    try{
     if(mode==='recover'){
      await backend.recoverPassword(address,new URL('/',location.origin).href);
@@ -132,6 +133,7 @@ export function createWelcome({getBackend,steamEnabled,googleEnabled,onSession,o
      }
     }
    }catch(error){
+    failed=true;
     message.dataset.state='error';
     message.textContent=error.code==='email_not_confirmed'
      ? `Confirm the email for ${address} before signing in. If you already clicked the link, try signing in again.`
@@ -141,6 +143,16 @@ export function createWelcome({getBackend,steamEnabled,googleEnabled,onSession,o
     actions.removeAttribute('aria-busy');
     delete submit.dataset.loading;
     if(!confirmation){submit.textContent=heading.textContent;controls.forEach(control=>control.disabled=false);refreshGoogle();}
+    // Point assistive tech at the error and put the user back in the form.
+    if(failed){
+     message.id||=`auth-message-${mode}`;
+     for(const input of [email,password].filter(Boolean)){
+      input.setAttribute('aria-invalid','true');
+      const ids=(input.getAttribute('aria-describedby')||'').split(' ').filter(Boolean);
+      if(!ids.includes(message.id))input.setAttribute('aria-describedby',[...ids,message.id].join(' '));
+     }
+     (password||email)?.focus();
+    }
    }
   };
  }
