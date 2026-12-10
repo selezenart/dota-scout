@@ -153,12 +153,13 @@ export async function lobby(){
   teamName.placeholder='Your team name';
   invite.placeholder='Paste invite link or code';
   button('Create team',async()=>{
+   const gen=store.generation;
    const result=await store.backend.createTeam(teamName.value);
    store.teams=await store.backend.listTeams();
    store.team=store.teams.find(t=>t.id===result.id)||result;
    await loadTeam(store.team.id);
    await lobby();
-   showTeamBehind(store.team.id);
+   if(gen===store.generation)showTeamBehind(store.team.id);
    notice('Created team '+store.team.name+'.');
   },create);
   button('Join team',async()=>{
@@ -171,7 +172,7 @@ export async function lobby(){
    if(!store.team)throw Error('Team joined. Reopen Setup to select it.');
    if(!await loadTeam(store.team.id))return;
    await lobby();
-   showTeamBehind(store.team.id);
+   if(gen===store.generation)showTeamBehind(store.team.id);
    notice('Joined '+store.team.name+'. This team is now selected.');
   },join);
   const select=el('select');

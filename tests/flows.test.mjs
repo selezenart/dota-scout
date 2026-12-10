@@ -735,6 +735,23 @@ test('team page: creating a first team from the Team page shows that team behind
   assert.ok(h.q('team-home').querySelector('.team-home-invite'),'and offers its invite link');
  }finally{h.dom.window.close();}
 });
+test('team page: creating another team keeps the Team page on the team already shown',async()=>{
+ const first={id:'first',name:'First Five',owner_user_id:'owner'};
+ let teams=[first];
+ const h=await harness({query:'',backend:accountBackend({
+  listTeams:async()=>teams,
+  loadRoster:async()=>[{userId:'owner',displayName:'Captain'}],
+  createTeam:async name=>{const team={id:'second',name,owner_user_id:'owner'};teams=[first,team];return team;},
+ })});
+ try{
+  assert.equal(h.q('team-title').textContent,'First Five');
+  await h.click(h.q('setup-button'));
+  const dialog=h.q('session-dialog');
+  [...dialog.querySelectorAll('label')].find(l=>/New team name/.test(l.textContent)).querySelector('input').value='Second Five';
+  await h.click(h.button('Create team',dialog));await flush();
+  assert.equal(h.q('team-title').textContent,'First Five');
+ }finally{h.dom.window.close();}
+});
 test('team page: the owner copies and renews the invite link without opening Setup',async()=>{
  const code='a'.repeat(64),fresh='c'.repeat(64),expires=new Date(Date.now()+864e5).toISOString();
  let copied,renewed;
