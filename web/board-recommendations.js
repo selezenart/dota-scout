@@ -142,7 +142,7 @@ export function renderRecommendations(turn,write){
  if(!ranked.length)best.append(el('p','No evidence-backed recommendations for this turn. Manual selection is available.'));
  if(visibleCandidates.length>6)best.append(more);
  const coverage=matchupCoverage(),evidence=el('details',null,'decision-evidence');
- evidence.append(el('summary',`Matchup evidence · ${coverage.observed} / ${coverage.total} pairs`),el('p','Heuristic rankings · public coverage varies. Enemy assignments stay unconfirmed.'));
+ evidence.append(el('summary',`Based on ${coverage.observed} of ${coverage.total} hero matchups`),el('p','Rankings are estimates from public match stats, which can be incomplete. Enemy roles are guesses until confirmed.'));
  dock.append(evidence);
  if(matchupErrors.size){
   evidence.append(el('p','Some matchup requests are unavailable.'));
