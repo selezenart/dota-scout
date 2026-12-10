@@ -736,6 +736,24 @@ test('team page: a player with no team creates one right on the Team page',async
   assert.match(h.q('notice').textContent,/Created team Night Shift/);
  }finally{h.dom.window.close();}
 });
+test('team page: a double click on Create team creates one team, with the trimmed name',async()=>{
+ let teams=[],calls=[],finish;
+ const h=await harness({query:'',backend:accountBackend({
+  listTeams:async()=>teams,
+  loadRoster:async()=>[{userId:'owner',displayName:'Captain'}],
+  createTeam:async name=>{calls.push(name);await new Promise(resolve=>{finish=resolve;});const team={id:'team',name,owner_user_id:'owner'};teams=[team];return team;},
+ })});
+ try{
+  const start=h.q('team-home').querySelector('.team-home-start');
+  [...start.querySelectorAll('label')].find(l=>/Team name/.test(l.textContent)).querySelector('input').value='  Night Shift  ';
+  const create=h.button('Create team',start);
+  create.click();await flush();create.click();await flush();
+  assert.deepEqual(calls,['Night Shift'],'one request, trimmed name');
+  assert.equal(create.disabled,true,'disabled while the request runs');
+  finish();await flush();await flush();
+  assert.equal(h.q('team-title').textContent,'Night Shift');
+ }finally{h.dom.window.close();}
+});
 test('team page: a player joins another team by pasting an invite link',async()=>{
  const first={id:'first',name:'First Five',owner_user_id:'owner'},second={id:'second',name:'Second Five',owner_user_id:'captain'};
  const code='b'.repeat(64);let teams=[first],joined;

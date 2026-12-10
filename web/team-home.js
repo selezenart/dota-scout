@@ -125,22 +125,32 @@ function teamStart(open){
  const create=el('section',null,'team-home-start-card'),join=el('section',null,'team-home-start-card');
  create.append(el('h3','Create a team'),el('p','You become its captain and can invite players.'));
  const name=field(create,'Team name');name.maxLength=80;name.autocomplete='off';
- button('Create team',async()=>{
-  if(!name.value.trim())throw Error('Enter a team name.');
-  const team=await createTeam(name.value);if(!team)return;
-  ui.navigateTeam(team.id);notice('Created team '+team.name+'.');
- },create,'primary');
+ const createButton=button('Create team',()=>once(createButton,async()=>{
+  const teamName=name.value.trim();
+  if(!teamName)throw Error('Enter a team name.');
+  const team=await createTeam(teamName);if(!team)return;
+  showTeam(team);notice('Created team '+team.name+'.');
+ }),create,'primary');
  join.append(el('h3','Join a team'),el('p','Paste the invite link your captain sent you.'));
  const code=field(join,'Invite link or code');code.autocomplete='off';code.spellcheck=false;
- button('Join team',async()=>{
+ const joinButton=button('Join team',()=>once(joinButton,async()=>{
   if(!code.value.trim())throw Error('Paste the invite link or code.');
-  const team=await joinTeam(code.value);if(!team)return;
-  ui.navigateTeam(team.id);notice('Joined '+team.name+'.');
- },join);
+  const team=await joinTeam(code.value.trim());if(!team)return;
+  showTeam(team);notice('Joined '+team.name+'.');
+ }),join);
  start.append(create,join);
  if(open)return start;
  const panel=el('details',null,'team-home-start-panel');
  panel.append(el('summary','Create or join another team'),start);
  return panel;
 }
+
+// Runs work once at a time for a button: it stays disabled until the request settles.
+async function once(control,work){
+ if(control.disabled)return;
+ control.disabled=true;
+ try{await work();}finally{control.disabled=false;}
+}
+// Switches to the new team only if the player is still on the Team page.
+function showTeam(team){if(!$('team-view').hidden)ui.navigateTeam(team.id);}
 
