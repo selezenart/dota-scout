@@ -29,7 +29,7 @@
 #timeline .tree-row .tree-hero.tree-preview{border:2px dashed var(--text);opacity:.8;filter:none}
 /* Player focus: ring on their heroes, dim the rest; a search miss never hides the state. */
 #draft-view .hero-tile.is-player-hero{z-index:2;box-shadow:0 0 0 2px var(--text),0 0 0 4px color-mix(in srgb, var(--text) 35%, transparent)}
-#draft-view .hero-tile.is-player-dim{opacity:.26}
+#draft-view .hero-tile.is-player-dim{opacity:.45}
 #draft-view .hero-tile.is-search-miss.is-player-hero{opacity:.75}
 #draft-view .hero-tile.is-search-miss.is-player-dim{opacity:.26}
 @media(min-width:900px){
