@@ -4276,7 +4276,12 @@ label.auth-field {
   }
 }
 
-#app-shell[data-workspace=cup] :is(#drafter-seat, #connection-status, .session-code-wrap) {
+#app-shell[data-workspace=cup] #connection-status {
+  display: none;
+}
+
+/* Drafter seat, the session code and Copy link belong to a draft: only on the Draft page. */
+#app-shell:is([data-workspace=cup], [data-workspace=team]) :is(#drafter-seat, .session-code-wrap) {
   display: none;
 }
 
@@ -6170,10 +6175,15 @@ dialog[open] {
 .team-home-invite button { min-height: 44px; margin: 0 8px 8px 0; }
 
 /* Setup dialog: Session / Scouting / Draft settings tabs, one panel at a time. */
+/* One divider, under the tabs: the heading above has none. */
+#session-dialog .dialog-heading {
+  border-bottom: 0;
+  padding-bottom: 12px;
+}
 .setup-tabs {
   display: flex;
   gap: 6px;
-  padding: 0 20px 10px;
+  padding: 0 24px 12px;
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
 }
@@ -6192,11 +6202,25 @@ dialog[open] {
   color: var(--text);
   font-weight: 700;
 }
-/* Header: the three Setup buttons stay together and wrap as one group. */
-.setup-buttons {
-  display: inline-flex;
+/* Header: the page nav never wraps or gets squeezed by the tools on the right. */
+#app-shell .primary-nav {
+  flex-shrink: 0;
+}
+#app-shell .primary-nav button {
+  white-space: nowrap;
+}
+/* The Captain's Mode label and Undo keep to one line when the bar is narrow. */
+.turn-heading .eyebrow,
+#undo {
+  white-space: nowrap;
+}
+/* When the bar is narrow it wraps: the progress text keeps a readable width (or moves to its
+   own line) instead of being squeezed into a thin column, and Undo stays inside the bar. */
+#draft-view .turn-heading {
   flex-wrap: wrap;
-  gap: 6px;
+}
+#draft-view .turn-heading #turn-progress {
+  flex: 1 1 14em;
 }
 
 /* Team page: create or join a team. */

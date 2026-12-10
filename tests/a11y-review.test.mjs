@@ -71,3 +71,19 @@ test('a11y: profile extras put space between each label and its field, so the fo
  assert.ok(gap>=8,'at least 8px: 2px ring + 3px offset + clear space');
 });
 
+test('header: nav labels stay on one line, and draft-only controls show on the Draft page only', async () => {
+ const styles=await readFile('web/styles.css','utf8');
+ assert.match(styles,/#app-shell \.primary-nav button\s*\{[^}]*white-space:\s*nowrap/,'Draft / Team / Battle Cup never wrap');
+ assert.match(styles,/#app-shell \.primary-nav\s*\{[^}]*flex-shrink:\s*0/,'the nav does not get squeezed');
+ // Copy link, the session code and Drafter seat belong to a draft: hidden on Team and Battle Cup.
+ assert.match(styles,/#app-shell:is\(\[data-workspace=cup\],\s*\[data-workspace=team\]\) :is\(#drafter-seat, \.session-code-wrap\)\s*\{\s*display:\s*none/);
+ const html=await readFile('web/index.html','utf8');
+ assert.equal((html.match(/aria-controls="session-dialog"/g)||[]).length,2,'only Setup and the connection badge open the Setup dialog');
+});
+
+test('setup dialog: one divider, under the tabs', async () => {
+ const styles=await readFile('web/styles.css','utf8');
+ assert.match(styles,/#session-dialog \.dialog-heading\s*\{[^}]*border-bottom:\s*0/);
+ assert.match(styles,/\.setup-tabs\s*\{[^}]*border-bottom:\s*1px solid var\(--line\)/);
+});
+
