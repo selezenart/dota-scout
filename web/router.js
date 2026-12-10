@@ -1,7 +1,7 @@
 // Workspace switching and Team / Battle Cup navigation.
 import {mountBattleCup,cupLocalLabel,nextBattleCup} from './bcup.js';
 // The static welcome link says the Kyiv time; add the viewer's own time when it differs.
-{const link=document.querySelector('.welcome-cup-link'),local=cupLocalLabel(nextBattleCup());if(link&&local)link.textContent+=' ('+local+')';}
+try{const link=document.querySelector('.welcome-cup-link'),local=cupLocalLabel(nextBattleCup());if(link&&local)link.textContent+=' ('+local+')';}catch{/* the static Kyiv time stays */}
 import {demo} from './url-state.js';
 import {store} from './store.js';
 import {$,safe,focusDraftView} from './dom.js';
