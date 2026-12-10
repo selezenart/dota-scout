@@ -32,7 +32,7 @@ test('db: only the intended functions are callable by anon, and helpers stay pri
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' order by 1`);
   assert.deepEqual(rows.filter(r => r.anon).map(r => r.name), ['get_team_identity_image', 'preview_scout_team_invite']);
   assert.deepEqual(rows.filter(r => !r.authed).map(r => r.name),
-    ['consume_steam_auth_nonce', 'scout_next_battle_cup', 'scout_validate_draft']);
+    ['consume_steam_auth_nonce', 'release_account_for_deletion', 'scout_next_battle_cup', 'scout_validate_draft']);
 });
 
 test('db: every public table has RLS on and clients cannot write tables directly', async () => {

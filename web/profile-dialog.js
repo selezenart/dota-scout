@@ -5,7 +5,7 @@ import {loadPlayer} from './data.js';
 import {DISPLAY_NAME_MAX,HERO_LIST_MAX,ROSTER_SIZE} from './constants.js';
 import {demo} from './url-state.js';
 import {store} from './store.js';
-import {$,el,button,field,show} from './dom.js';
+import {$,el,button,field,show,notice} from './dom.js';
 import {ui,render} from './ui.js';
 import {touch,observations,roleNames,heroName,portrait} from './draft-data.js';
 import {saveLocal} from './practice-store.js';
@@ -403,8 +403,31 @@ export function profileDialog(local=false,joinedTeam=null,continueToCup=false,in
   if(joinedTeam)ui.navigateTeam(joinedTeam.id);else ui.navigateCup();
  },footerActions);
  if(store.user)button('Sign out',ui.signOut,continueAfterSave?footerActions:extras);
+ if(store.user&&!continueAfterSave)deleteAccountSection(extras);
 
  show('profile-dialog');
  if(store.profile.steamAccountId&&!store.profile.signatureHeroes?.length&&(!store.profileSaved||!store.profile.preferredRoles?.length))void importButton.click();
 
 }
+
+// Account deletion: explained in plain words and locked behind typing DELETE, because it cannot be undone.
+function deleteAccountSection(parent){
+ const box=el('section',null,'profile-delete');
+ box.append(el('h3','Delete account'),el('p','Deletes your account, profile and Battle Cup signups. Teams you own go to the teammate who joined first; a team with nobody else in it is deleted. This cannot be undone.'));
+ const label=el('label','Type DELETE to confirm'),input=el('input');
+ input.name='delete-confirm';input.autocomplete='off';input.spellcheck=false;label.append(input);box.append(label);
+ const status=el('p',null,'profile-delete-status');status.setAttribute('role','status');
+ const action=button('Delete my account',async()=>{
+  action.disabled=true;action.setAttribute('aria-busy','true');status.textContent='Deleting your account…';
+  try{
+   await ui.deleteAccount();
+   $('profile-dialog').close();
+   notice('Your account was deleted.');
+  }catch(error){status.textContent=error.message||'Your account could not be deleted. Try again.';action.disabled=input.value!=='DELETE';}
+  finally{action.removeAttribute('aria-busy');}
+ },box,'danger');
+ action.disabled=true;
+ input.oninput=()=>{action.disabled=input.value!=='DELETE';};
+ box.append(status);parent.append(box);
+}
+

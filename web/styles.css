@@ -6166,3 +6166,10 @@ dialog[open] {
   #timeline .tree-row[data-action=ban], #timeline .tree-turn[data-action=ban] .tree-row { min-height: 32px; }
   .position-auto { min-height: 32px; }
 }
+
+/* Account deletion sits apart from the other profile extras. */
+.profile-delete {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
