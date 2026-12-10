@@ -153,11 +153,13 @@ export async function lobby(){
   teamName.placeholder='Your team name';
   invite.placeholder='Paste invite link or code';
   button('Create team',async()=>{
+   const gen=store.generation;
    const result=await store.backend.createTeam(teamName.value);
    store.teams=await store.backend.listTeams();
    store.team=store.teams.find(t=>t.id===result.id)||result;
    await loadTeam(store.team.id);
    await lobby();
+   if(gen===store.generation)showTeamBehind(store.team.id);
    notice('Created team '+store.team.name+'.');
   },create);
   button('Join team',async()=>{
@@ -170,6 +172,7 @@ export async function lobby(){
    if(!store.team)throw Error('Team joined. Reopen Setup to select it.');
    if(!await loadTeam(store.team.id))return;
    await lobby();
+   if(gen===store.generation)showTeamBehind(store.team.id);
    notice('Joined '+store.team.name+'. This team is now selected.');
   },join);
   const select=el('select');
@@ -237,3 +240,12 @@ export async function lobby(){
  $('join-session').disabled=!store.user||demo;
  showIfClosed('session-dialog');
 }
+
+// After creating or joining a team here, a Team page that still shows "Your player home"
+// (no team of the user's selected) switches to the new team. A Team page already showing
+// another team, or any other view, is left as it is.
+function showTeamBehind(teamId){
+ if($('team-view').hidden||store.teams.some(team=>team.id===store.homeTeamId&&team.id!==teamId))return;
+ ui.navigateTeam(teamId);
+}
+
