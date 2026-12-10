@@ -35,7 +35,8 @@ const LOADING_FALLBACK_MS=15000;
 
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>$(b.dataset.close).close();
 
-for(const button of document.querySelectorAll('[data-setup-tab][aria-haspopup=dialog]'))button.onclick=safe(()=>lobby(button.dataset.setupTab));
+// Setup opens on the tab used last (Session the first time); the tabs inside switch sections.
+$('setup-button').onclick=safe(()=>lobby());
 $('connection-status').onclick=safe(()=>lobby('scouting'));
 $('profile-button').onclick=safe(()=>profileDialog());
 $('signout-button').onclick=safe(signOut);

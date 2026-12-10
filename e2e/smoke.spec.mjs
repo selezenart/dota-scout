@@ -48,3 +48,21 @@ test('hero search announces the highlighted hero', async ({page}) => {
   await page.locator('#hero-search').fill('lion');
   await expect(page.locator('#hero-search-status')).toContainText('Lion');
 });
+
+test('header and turn bar hold their layout at common desktop widths', async ({page, isMobile}) => {
+  test.skip(isMobile, 'desktop widths');
+  await page.goto('/?demo');
+  for (const width of [900, 1000, 1280]) {
+    await page.setViewportSize({width, height: 800});
+    const layout = await page.evaluate(() => {
+      const nav = [...document.querySelectorAll('.primary-nav button')].map(b => Math.round(b.getBoundingClientRect().height));
+      const bar = document.querySelector('#draft-view .turn-heading').getBoundingClientRect();
+      const undo = document.getElementById('undo').getBoundingClientRect();
+      const progress = document.getElementById('turn-progress').getBoundingClientRect();
+      return {nav, undoInside: undo.left >= bar.left - 1 && undo.right <= bar.right + 1, progressWidth: progress.width};
+    });
+    expect(new Set(layout.nav).size, `nav buttons share one height at ${width}px`).toBe(1);
+    expect(layout.undoInside, `Undo stays inside its bar at ${width}px`).toBe(true);
+    expect(layout.progressWidth, `progress text is not squeezed at ${width}px`).toBeGreaterThan(150);
+  }
+});
