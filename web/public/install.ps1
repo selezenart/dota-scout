@@ -7,8 +7,8 @@
   # Public half of the release signing key (RSA, SHA-256, base64). Only the owner holds the private
   # half, so a changed GitHub release cannot carry a valid SHA256SUMS.sig. Set by helper/build/set-installer-key.mjs.
   # BEGIN CAPTAINS HELPER PUBLIC KEY
-  $keyModulus = 'NOT SET'
-  $keyExponent = 'NOT SET'
+  $keyModulus = 'xjitIlCZ6+HYX3ur9SMMQj7B+6S2XFJA+RNtWJWWaPtR+qSko2koRJKzDgsdq2tb9CVOCXo5wY2TkcBmriKFwHdmuqPBjrkB4Til05PuEvRAXCc/XBiTFzz/pKGQ1iLzla4oewx1xRIIBrHHUeIoMs6hdjByHHjngvXhDYP2lMgOPDvQBaEHOD+mglDpYdSlXlKu7Z88C3+gXi3DyN9HnMsbFw8UJQ9fBGDFNRRMSb1Du7+ZiWR63eh1S/CCA1juLnASlSm49Bxk1qJ45wG5sDoLDF51fQkSI8q4kSDhrabAfHVsbpl4q6mrf7GqbN79B1vTISiUGgc8ZdW9/QI1yepCZGnSlPt82g6+MedVCZQHaCm033PQ4AtSg1/mOAwex5XFS7+Zn1F0LVLDLGLFverZ3YPteQlyGZ15gXw/gMLiuD88RbkU9IRDe8kGpKKXjZHbCFZ5P6pAgTkFUyWvaM8dIHSWXsZzF8I9VH3QhiVnBvNeXzgJM1U288sKkti/'
+  $keyExponent = 'AQAB'
   # END CAPTAINS HELPER PUBLIC KEY
   # True when $signature is a valid RSA PKCS#1 v1.5 SHA-256 signature of $data by the release key.
   function Test-ReleaseSignature([byte[]]$data, [byte[]]$signature) {

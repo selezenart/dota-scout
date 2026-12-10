@@ -12,7 +12,17 @@ main() {
   # Public half of the release signing key (RSA, SHA-256). Only the owner holds the private half,
   # so a changed GitHub release cannot carry a valid SHA256SUMS.sig. Set by helper/build/set-installer-key.mjs.
   # BEGIN CAPTAINS HELPER PUBLIC KEY
-  PUBLIC_KEY='NOT SET'
+  PUBLIC_KEY='-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAxjitIlCZ6+HYX3ur9SMM
+Qj7B+6S2XFJA+RNtWJWWaPtR+qSko2koRJKzDgsdq2tb9CVOCXo5wY2TkcBmriKF
+wHdmuqPBjrkB4Til05PuEvRAXCc/XBiTFzz/pKGQ1iLzla4oewx1xRIIBrHHUeIo
+Ms6hdjByHHjngvXhDYP2lMgOPDvQBaEHOD+mglDpYdSlXlKu7Z88C3+gXi3DyN9H
+nMsbFw8UJQ9fBGDFNRRMSb1Du7+ZiWR63eh1S/CCA1juLnASlSm49Bxk1qJ45wG5
+sDoLDF51fQkSI8q4kSDhrabAfHVsbpl4q6mrf7GqbN79B1vTISiUGgc8ZdW9/QI1
+yepCZGnSlPt82g6+MedVCZQHaCm033PQ4AtSg1/mOAwex5XFS7+Zn1F0LVLDLGLF
+verZ3YPteQlyGZ15gXw/gMLiuD88RbkU9IRDe8kGpKKXjZHbCFZ5P6pAgTkFUyWv
+aM8dIHSWXsZzF8I9VH3QhiVnBvNeXzgJM1U288sKkti/AgMBAAE=
+-----END PUBLIC KEY-----'
   # END CAPTAINS HELPER PUBLIC KEY
 
   DEFAULT_BASE="https://github.com/selezenart/dota-scout/releases/latest/download"

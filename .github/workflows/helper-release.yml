@@ -306,3 +306,5 @@ jobs:
           flags="--draft --verify-tag"
           if [ "$PRERELEASE" = "true" ]; then flags="$flags --prerelease"; fi
           gh release create "$GITHUB_REF_NAME" release-files/* --repo "$GITHUB_REPOSITORY" --title "Helper ${VERSION}" --notes-file notes.md $flags
+          # The one-line installers refuse a release without SHA256SUMS.sig, which only the owner can make.
+          echo "::warning::Draft created. Sign it on your own computer before publishing: helper/build/sign-release.sh $GITHUB_REF_NAME ~/.captains-helper-release-key.pem"
