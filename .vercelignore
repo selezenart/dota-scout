@@ -12,6 +12,7 @@
 !web/dom.js
 !web/ui.js
 !web/draft-data.js
+!web/hero-image.js
 !web/practice-store.js
 !web/scouting.js
 !web/enemy-intel.js
