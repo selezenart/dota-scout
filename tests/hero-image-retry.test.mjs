@@ -54,3 +54,14 @@ test('hero image: board portraits use the retry, and tiles fall back only when i
  assert.match(board,/portrait\(hero\.id,\{onGiveUp:\(\)=>tile\.classList\.add\('is-image-missing'\)\}\)/);
  assert.doesNotMatch(board,/image\.onerror=/);
 });
+
+test('hero tile: the portrait fills the whole tile, no empty strip underneath', async () => {
+ const war=await readFile('web/war-room.css','utf8');
+ // Older styles.css rules (#draft-view .hero-grid > .hero-tile img {height:auto; aspect-ratio:3/2})
+ // are more specific than a plain "#draft-view .hero-tile img", so the fill rule must match them.
+ const rule=war.match(/#draft-view \.hero-grid>\.hero-tile img\{([^}]*)\}/);
+ assert.ok(rule,'fill rule uses the same specificity as the older rules');
+ assert.match(rule[1],/height:100%/);
+ assert.match(rule[1],/aspect-ratio:auto/);
+});
+
