@@ -17,7 +17,11 @@ function sessionButtons(){
  $('create-session').textContent=store.team?'Create draft for '+store.team.name:'Create shared draft';
  $('create-session-hint').textContent=demo?'The demo never creates shared drafts.':!store.user?'Sign in to create a shared draft with your team.':!store.team?(store.teams.length?'Select an active team below to create a shared draft.':'Create or join a team below to create a shared draft.'):'';
 }
-export async function lobby(){
+const SETUP_TABS=['session','scouting','settings'];
+// Opens Setup on a tab ('session', 'scouting' or 'settings'); without one it keeps the last tab,
+// so redrawing after an action stays where the player is.
+export async function lobby(tab){
+ if(SETUP_TABS.includes(tab))store.setupTab=tab;
  lobbyEdited=false;
  // Default to the team shown on Team home so shared draft creation is not silently disabled.
  // The roster loads in the background so a slow response never blocks Setup.
@@ -26,7 +30,7 @@ export async function lobby(){
   void safe(async()=>{if(!await loadTeam(id)||store.team?.id!==id||!$('session-dialog').open)return;if(lobbyEdited)sessionButtons();else await lobby();})();
  }
  else if(store.team&&!store.teamRoster.length)await loadTeam(store.team.id,{preserveSelection:true});
- const details=document.querySelector('[data-connection-details]'),manual=document.querySelector('[data-manual-entry]');
+ const details=document.querySelector('[data-connection-details]'),manual=document.querySelector('[data-manual-entry]'),scoutingRoot=document.querySelector('[data-scouting-entry]');
  details.replaceChildren(el('p',demo?'Demo with made-up data. Nothing is saved.':store.backend?'Shared drafts require sign-in and team membership.':'Can’t reach the team service right now. You can still practice locally.'));
  const link=el('a','Open the local helper page');
  link.href=LOCAL_HELPER_ORIGIN;
@@ -38,12 +42,12 @@ export async function lobby(){
  const links=el('div',null,'lobby-links');
  links.append(link,demoLink);
  details.append(links);
- manual.replaceChildren();
- manual.oninput=()=>{lobbyEdited=true;};
+ manual.replaceChildren();scoutingRoot.replaceChildren();
+ manual.oninput=scoutingRoot.oninput=()=>{lobbyEdited=true;};
  const scouting=el('section',null,'lobby-card');
  scouting.setAttribute('aria-label','Enemy scouting');
  scouting.append(el('h3','Enemy scouting'));
- manual.append(scouting);
+ scoutingRoot.append(scouting);
  const scoutingActions=el('div',null,'lobby-actions');
  if(!demo){
   const liveStatus=el('p',null,'secondary');
@@ -238,6 +242,7 @@ export async function lobby(){
  }
  sessionButtons();
  $('join-session').disabled=!store.user||demo;
+ selectSetupTab(store.setupTab);
  showIfClosed('session-dialog');
 }
 
@@ -248,4 +253,26 @@ function showTeamBehind(teamId){
  if($('team-view').hidden||store.teams.some(team=>team.id===store.homeTeamId&&team.id!==teamId))return;
  ui.navigateTeam(teamId);
 }
+
+// Setup tabs: one panel visible at a time; arrow keys, Home and End move between tabs.
+function selectSetupTab(name,focus=false){
+ const tabs=[...document.querySelectorAll('#session-dialog [role=tab]')];
+ const chosen=SETUP_TABS.includes(name)?name:'session';
+ store.setupTab=chosen;
+ for(const tab of tabs){
+  const on=tab.dataset.setupTab===chosen;
+  tab.setAttribute('aria-selected',String(on));tab.tabIndex=on?0:-1;
+  document.getElementById(tab.getAttribute('aria-controls')).hidden=!on;
+  if(on&&focus)tab.focus();
+ }
+}
+const tablist=document.querySelector('#session-dialog [role=tablist]');
+tablist?.addEventListener('click',event=>{const tab=event.target.closest('[role=tab]');if(tab)selectSetupTab(tab.dataset.setupTab);});
+tablist?.addEventListener('keydown',event=>{
+ const order=SETUP_TABS,at=order.indexOf(store.setupTab);
+ const next={ArrowRight:at+1,ArrowLeft:at-1,Home:0,End:order.length-1}[event.key];
+ if(next===undefined)return;
+ event.preventDefault();
+ selectSetupTab(order[(next+order.length)%order.length],true);
+});
 

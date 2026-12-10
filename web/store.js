@@ -45,6 +45,7 @@ export const store={
  helperAlertWatch:null,
  cupAccountVersion:0,
  homeTeamId:'',
+ setupTab:'session', // last open Setup tab
  homeRoster:[],
  homeRequest:0,
 };

@@ -113,7 +113,7 @@ export function renderTeamHome(message=''){
  }
  const actions=el('div',null,'team-home-actions');
  button('Edit my profile',()=>profileDialog(),actions);
- if(!active&&store.user)button('Create or join a team',lobby,actions);
+ if(!active&&store.user)button('Create or join a team',()=>lobby('settings'),actions);
  button('Battle Cup',ui.navigateCup,actions);
  button('Open draft board',focusDraftView,actions,'primary');
  root.append(actions);

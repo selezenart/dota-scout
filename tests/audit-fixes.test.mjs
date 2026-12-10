@@ -35,7 +35,29 @@ test('Team shortcuts cannot undo or type into hidden draft search',async()=>{
 });
 
 test('invalid scouting tokens retain prior enemy IDs and report in the lobby',async()=>{
- const h=await harness();try{await h.click(h.q('setup-button'));const input=h.label('Enemy public');input.value='42 invalid-player';await h.click(h.button('Save and scout enemies'));assert.equal(h.calls.length,0);assert.deepEqual(h.row().state.enemyIds,[42]);assert.match(h.q('session-dialog').textContent,/invalid-player/);assert.equal(input.getAttribute('aria-invalid'),'true');}finally{h.dom.window.close();}
+ const h=await harness();try{await h.click(h.q('scouting-button'));const input=h.label('Enemy public');input.value='42 invalid-player';await h.click(h.button('Save and scout enemies'));assert.equal(h.calls.length,0);assert.deepEqual(h.row().state.enemyIds,[42]);assert.match(h.q('session-dialog').textContent,/invalid-player/);assert.equal(input.getAttribute('aria-invalid'),'true');}finally{h.dom.window.close();}
+});
+
+test('setup tabs: each header button opens its own tab, arrows move between tabs',async()=>{
+ const h=await harness();try{
+  const dialog=h.q('session-dialog'),panels=()=>[...dialog.querySelectorAll('[role=tabpanel]')].filter(p=>!p.hidden).map(p=>p.dataset.setupPanel);
+  const selected=()=>[...dialog.querySelectorAll('[role=tab]')].filter(t=>t.getAttribute('aria-selected')==='true').map(t=>t.dataset.setupTab);
+  for(const [button,tab] of [['session-button','session'],['scouting-button','scouting'],['setup-button','settings']]){
+   await h.click(h.q(button));
+   assert.deepEqual(panels(),[tab],button+' shows only its panel');assert.deepEqual(selected(),[tab]);
+   dialog.close();
+  }
+  await h.click(h.q('connection-status'));assert.deepEqual(panels(),['scouting'],'the connection badge opens Scouting');
+  const tabs=[...dialog.querySelectorAll('[role=tab]')];
+  assert.deepEqual(tabs.map(t=>t.tabIndex),[-1,0,-1],'only the selected tab is in the Tab order');
+  tabs[1].dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+  assert.deepEqual(panels(),['settings']);assert.equal(h.w.document.activeElement,tabs[2]);
+  tabs[2].dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+  assert.deepEqual(panels(),['session'],'wraps around');
+  tabs[0].dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'End',bubbles:true}));
+  assert.deepEqual(panels(),['settings']);
+  await h.click(tabs[1]);assert.deepEqual(panels(),['scouting'],'clicking a tab switches');
+ }finally{h.dom.window.close();}
 });
 
 test('unchanged polls retain focused hero and assignment controls',async()=>{
@@ -43,7 +65,7 @@ test('unchanged polls retain focused hero and assignment controls',async()=>{
 });
 
 test('invalid session feedback is inside the modal and seat CTA reaches applicable control',async()=>{
- const h=await harness();try{await h.click(h.q('setup-button'));h.q('session-input').value='bad-session';await h.click(h.q('join-session'));assert.match(h.q('session-dialog').textContent,/valid draft UUID|valid.*session/i);assert.equal(h.q('session-input').getAttribute('aria-invalid'),'true');h.q('session-dialog').close();await h.click(h.q('drafter-seat'));assert.equal(h.w.document.activeElement,h.q('release-drafter'));}finally{h.dom.window.close();}
+ const h=await harness();try{await h.click(h.q('session-button'));h.q('session-input').value='bad-session';await h.click(h.q('join-session'));assert.match(h.q('session-dialog').textContent,/valid draft UUID|valid.*session/i);assert.equal(h.q('session-input').getAttribute('aria-invalid'),'true');h.q('session-dialog').close();await h.click(h.q('drafter-seat'));assert.equal(h.w.document.activeElement,h.q('release-drafter'));}finally{h.dom.window.close();}
 });
 
 test('completed draft retains chosen hero-board view across polls and labels recorded turns',async()=>{
