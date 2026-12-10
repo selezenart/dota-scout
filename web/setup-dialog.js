@@ -26,8 +26,8 @@ export async function lobby(){
  }
  else if(store.team&&!store.teamRoster.length)await loadTeam(store.team.id,{preserveSelection:true});
  const details=document.querySelector('[data-connection-details]'),manual=document.querySelector('[data-manual-entry]');
- details.replaceChildren(el('p',demo?'Invented demonstration - no backend writes.':store.backend?'Shared drafts require sign-in and team membership.':'Public configuration unavailable. Local practice remains available.'));
- const link=el('a','Open legacy live/replay helper');
+ details.replaceChildren(el('p',demo?'Demo with made-up data. Nothing is saved.':store.backend?'Shared drafts require sign-in and team membership.':'Can’t reach the team service right now. You can still practice locally.'));
+ const link=el('a','Open the local helper page');
  link.href=LOCAL_HELPER_ORIGIN;
  link.target='_blank';
  link.rel='noopener';

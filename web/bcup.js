@@ -20,6 +20,15 @@ export function nextBattleCup(now = new Date()) {
   }
   return new Date(instant).toISOString();
 }
+// The cup starts at a fixed Kyiv time; players elsewhere also see their own clock time.
+// Empty when it would read the same as the Kyiv time, or when the zone is unknown.
+export function cupLocalLabel(eventAt, viewerZone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  try {
+    const show = timeZone => new Intl.DateTimeFormat('en-GB', {timeZone, weekday:'long', hour:'2-digit', minute:'2-digit', hourCycle:'h23'}).format(new Date(eventAt));
+    const local = show(viewerZone);
+    return local === show(zone) ? '' : local + ' your time';
+  } catch { return ''; }
+}
 const element=(tag,text,className)=>{const node=document.createElement(tag);if(text!=null)node.textContent=text;if(className)node.className=className;return node;};
 
 export function mountBattleCup({root,getContext,onSignIn=()=>{},onSetup=()=>{},onTeam=()=>{},onProfile=()=>{},onToday=onProfile,onDraft=()=>{}}) {
@@ -94,7 +103,7 @@ export function mountBattleCup({root,getContext,onSignIn=()=>{},onSetup=()=>{},o
     const heading=element('header',null,'cup-heading');const title=element('h1','Next Battle Cup');title.id='cup-title';title.tabIndex=-1;heading.append(title);
     if(c.demo)heading.append(element('span','Demo','cup-demo-label'));
     const eventAt=snapshot?.eventAt||nextBattleCup();
-    heading.append(element('p',new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date(eventAt))+' · '+BATTLE_CUP_TIME_LABEL,'cup-date'));
+    heading.append(element('p',new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date(eventAt))+' · '+BATTLE_CUP_TIME_LABEL+(cupLocalLabel(eventAt)?' · '+cupLocalLabel(eventAt):''),'cup-date'));
     heading.append(element('p','Pick a main or replacement spot and choose one or two positions.','cup-intro'));root.append(heading);
     if(!c.demo&&!c.user){root.append(element('p','Sign in to see available spots and reserve your place.','cup-intro'),signupProgress(0,false,{},true));button(root,'Sign in or create an account',onSignIn,true).classList.add('cup-guest-signin');return;}
     if(!c.demo){const label=element('label','Lineup · team is optional','cup-team'),select=element('select');select.disabled=busy;select.dataset.cupFocus='team';select.setAttribute('aria-label','Battle Cup team');const open=element('option','Open lineup · no team needed');open.value='';select.append(open);for(const team of c.teams||[]){const option=element('option',team.name);option.value=team.id;select.append(option);}select.value=selectedTeam;select.onchange=()=>{selectedTeam=select.value;reset();void refresh();};label.append(select);root.append(label);}
