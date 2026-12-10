@@ -7,3 +7,7 @@ dist/
 *token*
 .vercel
 helper/build/out/
+
+# End-to-end test output
+test-results/
+playwright-report/
