@@ -9,6 +9,7 @@ import {portrait} from './draft-data.js';
 import {renderRoster} from './board-view.js';
 import {profileDialog} from './profile-dialog.js';
 import {lobby} from './setup-dialog.js';
+import {inviteControls} from './team-invite.js';
 
 export const teamIdentity=mountTeamIdentity($('team-identity'),()=>demo?{user:{id:captainDemo?'demo-2':'demo-you'},teams:[sampleTeam],backend:demoIdentityBackend,demo:true}:{user:store.user,teams:store.teams,teamId:store.homeTeamId||store.team?.id,backend:store.backend},(id,name,imageId)=>{
  if(demo)Object.assign(sampleTeam,{name,identity_image_id:imageId});
@@ -101,6 +102,14 @@ export function renderTeamHome(message=''){
    manage.append(row);
   }
   manage.append(status);root.append(manage);
+ }
+ // Owners invite teammates right here, without digging through Setup.
+ if(!demo&&active&&active.owner_user_id===me){
+  const invite=el('section',null,'team-home-invite');invite.setAttribute('aria-labelledby','team-invite-title');
+  const heading=el('h2','Invite players');heading.id='team-invite-title';
+  invite.append(heading,el('p','Send this link only to the players you want on the team.'));
+  inviteControls(invite,active,{isCurrent:team=>store.homeTeamId===team.id,onRenewed:()=>renderTeamHome()});
+  root.append(invite);
  }
  const actions=el('div',null,'team-home-actions');
  button('Edit my profile',()=>profileDialog(),actions);

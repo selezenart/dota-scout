@@ -717,6 +717,35 @@ test('only the captain sees Renew link and a renewal finishing after an account 
  }finally{h.w.close();}
 });
 
+test('team page: the owner copies and renews the invite link without opening Setup',async()=>{
+ const code='a'.repeat(64),fresh='c'.repeat(64),expires=new Date(Date.now()+864e5).toISOString();
+ let copied,renewed;
+ const h=await harness({query:'',clipboard:async text=>{copied=text;},backend:accountBackend({
+  listTeams:async()=>[{id:'team',name:'Night Shift',owner_user_id:'owner',invite_code:code,invite_expires_at:expires}],
+  loadRoster:async()=>[{userId:'owner',displayName:'Captain'},{userId:'player',displayName:'Lee'}],
+  renewTeamInvite:async(...args)=>{renewed=args;return {invite_code:fresh,invite_expires_at:expires};},
+ })});
+ try{
+  h.w.confirm=()=>true;
+  const invite=()=>h.q('team-home').querySelector('.team-home-invite');
+  assert.ok(invite(),'invite box on the Team page');
+  assert.match(invite().textContent,/Invite players/);
+  await h.click(h.button('Copy team invite link',invite()));
+  assert.equal(copied,new URL('/#invite='+code,h.w.location.origin).href);
+  assert.equal(h.q('session-dialog').open,false,'Setup never opened');
+  await h.click(h.button('Renew link',invite()));
+  assert.deepEqual(renewed,['team','owner']);
+  await h.click(h.button('Copy team invite link',invite()));
+  assert.match(copied,new RegExp('invite='+fresh+'$'),'the renewed link is copied');
+ }finally{h.dom.window.close();}
+});
+test('team page: a member who is not the owner sees no invite controls',async()=>{
+ const h=await harness({query:'',backend:accountBackend({
+  listTeams:async()=>[{id:'team',name:'Night Shift',owner_user_id:'captain'}],
+  loadRoster:async()=>[{userId:'captain',displayName:'Captain'},{userId:'owner',displayName:'Me'}],
+ })});
+ try{assert.equal(h.q('team-home').querySelector('.team-home-invite'),null);}finally{h.dom.window.close();}
+});
 test('removing a teammate refreshes the team so the captain copies the new invite link',async()=>{
  const oldCode='a'.repeat(64),newCode='b'.repeat(64),expires=new Date(Date.now()+864e5).toISOString();
  let code=oldCode,copied;
