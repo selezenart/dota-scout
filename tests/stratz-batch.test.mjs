@@ -71,6 +71,24 @@ test('refresh stops the whole run on STRATZ 403 or 429', async () => {
     assert.deepEqual(await s.run(),{stored:5,failed:[6,7,8,9,10,11,12]}); assert.equal(s.fetches.length,2,String(status));
   }
 });
+test('refresh stops after 3 failed batches in a row so a broken STRATZ does not use up the token', async () => {
+  const heroIds = Array.from({length:25},(_,i)=>i+1);
+  const s = setup({heroIds, respond:async(u,init,n)=>n===1?{ok:true,status:200,json:async()=>okBody(init.body)}:{ok:false,status:502,json:async()=>({})}});
+  assert.deepEqual(await s.run(),{stored:5,failed:heroIds.slice(5)});
+  assert.equal(s.fetches.length,4,'one good batch, then three failures, then stop');
+  // A success in between resets the count.
+  const t = setup({heroIds, respond:async(u,init,n)=>[2,3,5,6].includes(n)?{ok:true,status:200,json:async()=>({errors:[{message:'x'}]})}:{ok:true,status:200,json:async()=>okBody(init.body)}});
+  assert.deepEqual(await t.run(),{stored:10,failed:[6,7,8,9,10,11,12,13,14,15,21,22,23,24,25]});
+  assert.equal(t.fetches.length,5);
+});
+test('refresh gives up on a database write that hangs, so the last batch cannot run past the time limit', async () => {
+  const upserts = [];
+  const createClient = () => ({from:() => ({upsert:(rows) => { upserts.push(rows); return upserts.length===2 ? new Promise(()=>{}) : Promise.resolve({error:null}); }})});
+  const respond = async (u,init) => ({ok:true,status:200,json:async()=>okBody(init.body)});
+  const out = await mod.refreshStratz({fetcher:respond,createClient,env:ENV,sleep:async()=>{},heroIds:[1,2,3,4,5,6,7,8,9,10,11,12],writeTimeoutMs:20});
+  assert.deepEqual(out,{stored:7,failed:[6,7,8,9,10]});
+  assert.equal(upserts.length,3);
+});
 test('refresh stops starting batches after 250 s and counts the rest as failed', async () => {
   const times = [0,0,1000,250000]; let i = 0; const s = setup({now:()=>times[Math.min(i++,times.length-1)]});
   assert.deepEqual(await s.run(),{stored:10,failed:[11,12]}); assert.equal(s.fetches.length,2);

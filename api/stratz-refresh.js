@@ -11,13 +11,20 @@ import {compactMatchup} from './stratz.js';
 
 const ENDPOINT = 'https://api.stratz.com/graphql';
 const BATCH = 5;
+// Worst case for the last batch: starts at 250 s, fetch times out at 15 s, write times out at 15 s,
+// so the run ends by about 280 s, inside Vercel's 300 s limit.
+const START_CUTOFF_MS = 250000;
+const FETCH_TIMEOUT_MS = 15000;
+// Several failed batches in a row mean STRATZ or the database is down: stop instead of
+// spending the IP-limited token on requests that will fail too.
+const MAX_FAILED_IN_A_ROW = 3;
 const FIELDS = 'advantage { heroId vs { heroId2 matchCount winsAverage synergy } with { heroId2 matchCount winsAverage synergy } }';
 const allHeroIds = () => Object.keys(heroes).map(Number).filter(id => Number.isInteger(id) && id > 0).sort((a, b) => a - b);
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export async function refreshStratz({
   fetcher = (...args) => globalThis.fetch(...args), createClient = supabaseClient,
-  env = process.env, sleep = wait, heroIds = allHeroIds(), now = Date.now,
+  env = process.env, sleep = wait, heroIds = allHeroIds(), now = Date.now, writeTimeoutMs = 15000,
 } = {}) {
   const token = env.STRATZ_API_TOKEN;
   if (!token || !env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) throw new Error('STRATZ refresh is not configured');
@@ -25,11 +32,13 @@ export async function refreshStratz({
   let stored = 0;
   const failed = [];
   const start = now();
+  let failedInARow = 0;
   for (let i = 0; i < heroIds.length; i += BATCH) {
     const ids = heroIds.slice(i, i + BATCH);
     if (i > 0) await sleep(1500);
     // Stay inside the 300 s function limit: stop starting batches after 250 s.
-    if (now() - start >= 250000) { failed.push(...heroIds.slice(i)); break; }
+    if (now() - start >= START_CUTOFF_MS) { failed.push(...heroIds.slice(i)); break; }
+    if (failedInARow >= MAX_FAILED_IN_A_ROW) { failed.push(...heroIds.slice(i)); break; }
     const query = `{ heroStats { ${ids.map(id => `h${id}: heroVsHeroMatchup(heroId: ${id}, bracketBasicIds: [DIVINE_IMMORTAL], take: 200) { ${FIELDS} }`).join(' ')} } }`;
     let json = null;
     try {
@@ -37,13 +46,13 @@ export async function refreshStratz({
         method: 'POST',
         headers: {Authorization: 'Bearer ' + token, 'User-Agent': 'STRATZ_API', 'Content-Type': 'application/json'},
         body: JSON.stringify({query}),
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });
       // Blocked or rate limited: stop now so the run does not use up the token.
       if (response.status === 403 || response.status === 429) { failed.push(...heroIds.slice(i)); break; }
       if (response.ok) json = await response.json();
     } catch { json = null; }
-    if (!json || json.errors) { failed.push(...ids); continue; }
+    if (!json || json.errors) { failed.push(...ids); failedInARow++; continue; }
     const updatedAt = new Date().toISOString();
     const rows = [];
     for (const id of ids) {
@@ -51,15 +60,24 @@ export async function refreshStratz({
       if (body) rows.push({hero_id: id, vs: body.vs, with: body.with, updated_at: updatedAt});
       else failed.push(id);
     }
-    if (!rows.length) continue;
+    if (!rows.length) { failedInARow++; continue; }
     let error = null;
-    try { ({error} = await db.from('stratz_matchups').upsert(rows, {onConflict: 'hero_id'})); } catch (thrown) { error = thrown || true; }
-    if (error) failed.push(...rows.map(row => row.hero_id));
-    else stored += rows.length;
+    try { ({error} = await withTimeout(db.from('stratz_matchups').upsert(rows, {onConflict: 'hero_id'}), writeTimeoutMs)); } catch (thrown) { error = thrown || true; }
+    if (error) { failed.push(...rows.map(row => row.hero_id)); failedInARow++; }
+    else { stored += rows.length; failedInARow = 0; }
   }
   failed.sort((a, b) => a - b);
   if (!stored) throw new Error('STRATZ refresh stored nothing (' + failed.length + ' heroes failed)');
   return {stored, failed};
+}
+
+// Bounds a database write. Supabase queries accept an abort signal, so a hung request is cancelled;
+// the race also covers clients without one.
+function withTimeout(request, ms) {
+  const signal = AbortSignal.timeout(ms);
+  const pending = typeof request?.abortSignal === 'function' ? request.abortSignal(signal) : request;
+  const timedOut = new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('Database write timed out')), {once: true}));
+  return Promise.race([pending, timedOut]);
 }
 
 const sameSecret = (given, expected) => {
