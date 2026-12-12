@@ -1,5 +1,14 @@
 # Live lineup: player guide
 
+## TL;DR
+
+1. **Add the Dota launch option.** Steam → right-click **Dota 2** → Properties → General → Launch options: `-condebug`. Restart Dota.
+2. **Download the helper and open it:** [Windows](https://github.com/selezenart/dota-scout/releases/latest/download/captains-helper-windows-x64.exe) · [macOS, Apple Silicon](https://github.com/selezenart/dota-scout/releases/latest/download/captains-helper-macos-arm64.zip) · [macOS, Intel](https://github.com/selezenart/dota-scout/releases/latest/download/captains-helper-macos-x64.zip) · [Linux](https://github.com/selezenart/dota-scout/releases/latest/download/captains-helper-linux-x64.tar.gz). If your system blocks it, see [how to allow it](#path-2-download-from-releases).
+3. **Go to <http://localhost:8765>** on the same computer. It usually opens by itself.
+4. **Sign in the bot** there with a **second Steam account**, never your main one.
+
+Then click **Setup → Scouting → Detect live lineup** on the board each time you play. The full steps are below.
+
 With the helper running on the computer where you play Dota, Captain's Draft Board fills in both teams of your match **while heroes are being picked** and starts scouting the enemy players.
 
 Only the drafter's computer needs the helper. Your teammates do not install anything.
